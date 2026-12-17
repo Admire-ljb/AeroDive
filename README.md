@@ -8,7 +8,7 @@
   <img src="docs/images/which-palm-tree.webp" width="680" alt="A cat pilot hears “Turn left at the palm tree.” The island is covered in palms. “Which one?”">
 </p>
 
-🏝️ **[Pick six episodes](#reproduce-the-selection)** from TravelUAV’s `TropicalIsland` map with a short Python example. The simulator integration and flight results haven’t been released yet.
+🏝️ The full TravelUAV evaluation covers **3,005 episodes across 12 maps**. [Verify the counts](#verify-the-dataset-counts) · [Experiment design](#closed-loop-experiment-design)
 
 ## Zero-shot UAV vision-language navigation
 
@@ -16,18 +16,21 @@ Can a drone follow a written instruction, recover from a wrong turn, and stop ne
 
 AeroDive explores that question in [TravelUAV](https://github.com/buaa-colalab/TravelUAV) using [PyRUA-Skydive](https://github.com/DAGroup-PKU/PyRUA-Lean/tree/Skydive). The model gets a first-person camera feed and motion feedback. Each move changes what the drone can see, giving the model a chance to correct its course.
 
-## Start with six flights
+The simulator integration and flight results haven’t been released yet.
 
-TravelUAV indexes individual frames. Multiple frames can point to the same `<map>/<episode ID>/merged_data.json` file, so counting rows would overstate the number of flights.
+## Full evaluation set
 
-| Validation split | Frame entries on `TropicalIsland` | Unique episodes | Sample size |
+TravelUAV indexes individual frames. Frames from the same episode share a path to `<map>/<episode ID>/merged_data.json`. Counting distinct paths gives the number of navigation episodes in each split.
+
+| Validation split | Maps | Frame entries | Episodes |
 | --- | ---: | ---: | ---: |
-| `seen` | 10,118 | 165 | 3 |
-| `unseen` | 17,451 | 266 | 3 |
+| `seen` | 11 | 75,374 | 1,418 |
+| `unseen` | 9 | 89,222 | 1,587 |
+| **Total** | **12** | **164,596** | **3,005** |
 
-For each split, we keep only `TropicalIsland` entries, sort the unique episode IDs in lexicographic order, and take the first three. That gives everyone the same six flights for checking data loading and replay. We’ll use the full validation splits to measure navigation performance.
+The splits share eight maps, including `TropicalIsland`. Each episode belongs to exactly one split.
 
-### Reproduce the selection
+### Verify the dataset counts
 
 Run this in Bash with Git and Python 3.9 or later. The example uses only the Python standard library. You can run it without a GPU, model weights, or a simulator.
 
@@ -43,6 +46,9 @@ from urllib.request import urlopen
 
 rev = "5730117a572cc80c6dc6c47bda0e4a6043e56c9e"
 base = f"https://raw.githubusercontent.com/buaa-colalab/TravelUAV/{rev}"
+all_episodes = set()
+total_frames = 0
+
 for split in ("seen", "unseen"):
     path = f"data/uav_dataset/{split}_valset.json"
     local = Path("vendor/TravelUAV") / path
@@ -51,21 +57,27 @@ for split in ("seen", "unseen"):
     else:
         with urlopen(f"{base}/{path}", timeout=60) as response:
             rows = json.load(response)
-    paths = [r["json"] for r in rows if r["json"].startswith("TropicalIsland/")]
-    ids = sorted({p.split("/")[1] for p in paths})
-    print(f"{split}: {len(paths)} entries, {len(ids)} episodes")
-    print("  sample:", *ids[:3], sep="\n    ")
+    episodes = {row["json"] for row in rows}
+    maps = {path.split("/")[0] for path in episodes}
+    assert all_episodes.isdisjoint(episodes), "An episode appears in both splits"
+    all_episodes.update(episodes)
+    total_frames += len(rows)
+    print(f"{split}: {len(maps)} maps, {len(rows):,} entries, {len(episodes):,} episodes")
+
+all_maps = {path.split("/")[0] for path in all_episodes}
+print(f"total: {len(all_maps)} maps, {total_frames:,} entries, {len(all_episodes):,} episodes")
 PY
 ```
 
-The script prints the counts and three IDs per split. Check the first ID in each group against this table.
+The script checks the evaluation indexes without running the simulator.
 
-| Split | First episode ID |
-| --- | --- |
-| `seen` | `002420e9-9fd9-4bc9-abd7-661597c317d3` |
-| `unseen` | `003bcdd9-efe0-448c-b484-4eebe8b324d0` |
+```text
+seen: 11 maps, 75,374 entries, 1,418 episodes
+unseen: 9 maps, 89,222 entries, 1,587 episodes
+total: 12 maps, 164,596 entries, 3,005 episodes
+```
 
-If your counts or IDs differ, compare your local indexes with [TravelUAV at `5730117`](https://github.com/buaa-colalab/TravelUAV/tree/5730117a572cc80c6dc6c47bda0e4a6043e56c9e/data/uav_dataset).
+If your counts differ, compare your local indexes with [TravelUAV at `5730117`](https://github.com/buaa-colalab/TravelUAV/tree/5730117a572cc80c6dc6c47bda0e4a6043e56c9e/data/uav_dataset).
 
 ## Closed-loop experiment design
 
@@ -81,7 +93,7 @@ flowchart LR
 ```
 
 1. **Offline replay.** Match each instruction to its camera frames and pose logs, then check that the timestamps line up.
-2. **Single flight.** Run one episode in the simulator. Record the view and pose before and after each action, along with its latency, so we can trace a wrong turn back to the decision that caused it.
+2. **Closed-loop flight.** For each simulated flight, record the view and pose before and after each action, along with its latency, so we can trace a wrong turn back to the decision that caused it.
 3. **Evaluation by split.** Report success rate, navigation error, and interaction latency separately for `seen` and `unseen`. Keep the episode IDs so others can replay failures.
 
 <p align="center">
