@@ -2,7 +2,7 @@
 
 > I've completely solved zero-shot UAV vision-language navigation.<br>
 > A new era—the AeroDive era—is coming.<br>
-> Code coming soon.
+> Code coming soon 👀
 
 <p align="center">
   <img src="docs/images/which-palm-tree.webp" width="680" alt="A cat pilot hears “Turn left at the palm tree.” The island is covered in palms. “Which one?”">
