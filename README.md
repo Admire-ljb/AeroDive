@@ -1,12 +1,16 @@
 # AeroDive
 
-**无人机零样本视觉语言导航** · Zero-Shot UAV Vision-and-Language Navigation
+> I've completely solved zero-shot UAV vision-language navigation.<br>
+> A new era—the AeroDive era—is coming.<br>
+> Code coming soon.
+
+😉 **实际进度**　目前可以复现 `TropicalIsland` 验证集统计，选出 6 条轨迹。完整仿真代码和闭环评测结果尚未发布。
+
+## 无人机零样本视觉语言导航
 
 只给一句导航指令和连续的机载画面，没有针对任务的额外训练，模型能否识别地标、及时修正航向，并在目标附近停下？
 
 AeroDive 从 `TropicalIsland` 地图开始，计划把 [TravelUAV](https://github.com/buaa-colalab/TravelUAV) 的无人机仿真任务接入 [PyRUA-Skydive](https://github.com/DAGroup-PKU/PyRUA-Lean/tree/Skydive) 的实时视频交互框架，逐步验证模型在飞行中根据新画面调整决策的能力。
-
-> **当前公开版本**　下方示例可以复现验证集统计，并选出 6 条轨迹。完整仿真流程和闭环评测结果尚未发布。
 
 ## 从 6 条轨迹开始
 
