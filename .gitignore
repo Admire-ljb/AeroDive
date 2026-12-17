@@ -1,0 +1,13 @@
+vendor/
+downloads/
+data/
+envs/
+logs/
+runs/
+.venv/
+.tools/
+__pycache__/
+*.pyc
+*.manifest.json
+*.egg-info/
+.env
