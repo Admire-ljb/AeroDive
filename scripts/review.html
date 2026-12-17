@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AeroDive · TropicalIsland 首轮回放</title>
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#152b32,#daf1f6);--paper:light-dark(#f7f8f6,#10191e);--plate:light-dark(#fff,#19272e);--muted:light-dark(#52676f,#a6bdc6);--line:light-dark(#d8e0dd,#32434d);--flight:light-dark(#0069aa,#69c2ff);--ref:light-dark(#008264,#52c9a9);--fixed:light-dark(#986a15,#e9bc5d);--target:light-dark(#ae3e36,#ff918a)}
+*{box-sizing:border-box}body{margin:0 auto;padding:28px clamp(14px,4vw,58px) 60px;max-width:1380px;color:var(--ink);background:var(--paper);font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,3vw,32px);letter-spacing:-.04em}h2{font-size:17px}header,.line,nav,.key{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}.sub,small{color:var(--muted);font-size:13px}
+header{margin-bottom:24px}header strong{font:700 14px monospace;color:var(--flight);letter-spacing:.08em}
+nav{justify-content:flex-start;gap:8px;margin:20px 0 12px}button{color:inherit;border:1px solid var(--line);background:var(--plate);font:inherit;cursor:pointer;padding:9px 14px;border-radius:7px}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.26fr);gap:18px}
+article{border:1px solid var(--line);border-radius:13px;background:var(--plate);padding:18px;min-width:0}
+video{width:100%;aspect-ratio:1;display:block;object-fit:contain;margin:14px 0 8px;background:var(--paper)}
+canvas{display:block;width:100%;height:clamp(275px,33vw,410px);margin:6px auto 12px}
+.key{justify-content:flex-start;gap:16px;font-size:13px;margin-top:8px}.key span:before{content:"";display:inline-block;border-top:3px solid currentColor;vertical-align:middle;width:18px;margin-right:5px}.key .ref:before{border-top-style:dashed}.key .fix:before{border-top-style:dotted}.key .target:before{width:9px;height:9px;border-radius:50%;border:1px solid currentColor}
+.ref{color:var(--ref)}.flight{color:var(--flight)}.fix{color:var(--fixed)}.target{color:var(--target)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0;border-top:1px solid var(--line);padding-top:12px}.stats b{display:block;font-size:clamp(16px,2vw,23px);font-weight:600}#instruction{margin-top:12px;font-size:14px}#cmd{font:14px monospace}code{overflow-wrap:anywhere}.note{margin:12px 0}#summary{margin-top:17px}
+table{border-collapse:collapse;width:100%;text-align:right;font-size:14px}td,th{padding:8px 5px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}th{color:var(--muted);font-weight:500}.scroll{overflow:auto}
+@media(max-width:770px){main{grid-template-columns:1fr}nav{display:grid;grid-template-columns:repeat(3,1fr)}button{padding:7px 2px;font-size:13px}article{padding:13px}canvas{height:320px}video{max-height:430px}table{white-space:nowrap}}
+</style>
+<header><div><strong>AERODIVE &nbsp; / &nbsp; TRAVELUAV</strong><h1>TropicalIsland 首轮回放</h1></div>
+<div class="sub">Skydive · Zero-shot · 6 条先导任务<br>仅限本次样本，完整评测另行统计</div></header>
+<nav aria-label="选择任务" id="select"></nav>
+<main>
+<article><div class="line"><h2>前视相机</h2><span class="sub" id="rate"></span></div>
+<video id="cam" controls preload="metadata" playsinline></video>
+<div class="line"><span id="cmd"></span><small id="counter"></small></div>
+<p id="instruction" lang="en"></p>
+</article>
+<article><div class="line"><h2>航迹俯视图</h2><b id="status"></b></div>
+<div class="key"><span class="flight">Skydive</span><span class="ref">参考轨迹</span><span class="fix">按方位直飞</span><span class="target">目标与 20 米半径</span></div>
+<canvas role="img" id="plot" aria-label="北向上，东向右的航迹，起点方形，实际终点实心圆"></canvas>
+<div class="stats"><div><small>停止时距目标</small><b id="end"></b></div><div><small>最近距目标</small><b id="min"></b></div><div><small>导航误差 NE</small><b id="ne"></b></div></div>
+<p class="sub" id="detail"></p><p class="sub" id="height"></p><code class="sub" id="seq"></code></article>
+</main>
+<article id="summary"><h2>同一批任务的策略对照</h2><div class="scroll"><table><thead><tr><th>分组</th><th>状态</th><th>Skydive NE</th><th>直飞 NE</th><th>飞行距离</th><th>动作数</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="sub note">导航误差 NE 衡量实际终点与参考终点的三维距离。成功要求主动停止时距场景目标不超过 20 米。圆圈表示水平投影，判断成功时还要计入高度差。视频保留仿真相机原始视野，动作按发出时关联的帧号标注。</p>
+</article>
+<script>
+const cases=__FLIGHTS__;
+const el=id=>document.getElementById(id), cam=el('cam'), canvas=el('plot');
+let selected=0;
+const meters=x=>x.toFixed(1)+' m';
+const statusText=r=>r.success?'成功':({collision:'碰撞',stop:'停止时超距',turn_limit:'动作已用完',timeout:'超时'}[r.termination]||r.termination);
+function draw(){
+ const row=cases[selected],ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight,px=window.devicePixelRatio||1;
+ if(w<60||h<60)return;
+ canvas.width=w*px;canvas.height=h*px;ctx.scale(px,px);
+ const color=k=>{canvas.style.color='var(--'+k+')';return getComputedStyle(canvas).color};
+ const pts=[...row.track,...row.gt,...row.baseline,row.target];
+ const range=k=>[Math.min(...pts.map(p=>p[k]))-24,Math.max(...pts.map(p=>p[k]))+24];
+ let [west,east]=range(1),[south,north]=range(0),s=Math.min((w-32)/(east-west),(h-50)/(north-south));
+ const xy=([n,e])=>[w/2+(e-(east+west)/2)*s,h/2-(n-(north+south)/2)*s];
+ function line(track,c,dash,width){ctx.beginPath();track.forEach((p,i)=>{if(i)ctx.lineTo(...xy(p));else ctx.moveTo(...xy(p))});ctx.strokeStyle=color(c);ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])}
+ const [tx,ty]=xy(row.target);ctx.strokeStyle=color('target');ctx.fillStyle=color('target');ctx.beginPath();ctx.arc(tx,ty,20*s,0,2*Math.PI);ctx.globalAlpha=.1;ctx.fill();ctx.globalAlpha=.85;ctx.stroke();ctx.globalAlpha=1;
+ ctx.beginPath();ctx.arc(tx,ty,3,0,2*Math.PI);ctx.fill();
+ line(row.baseline,'fixed',[2,4],1.8);line(row.gt,'ref',[6,4],2.2);line(row.track,'flight',[],2.7);
+ const [sx,sy]=xy(row.track[0]),[ex,ey]=xy(row.track.at(-1));ctx.fillStyle=color('ink');ctx.fillRect(sx-4,sy-4,8,8);
+ ctx.beginPath();ctx.arc(ex,ey,5,0,2*Math.PI);ctx.fillStyle=color('flight');ctx.fill();
+ const distance=[1,2,5,10,20,50,100,200,500].filter(d=>d*s<w*.24).at(-1)||1;
+ ctx.strokeStyle=color('muted');ctx.fillStyle=color('muted');ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(10,h-14);ctx.lineTo(10+distance*s,h-14);ctx.stroke();
+ ctx.font='12px system-ui';ctx.fillText(distance+' m',10,h-20);ctx.fillText('↑ 北',w-33,17);ctx.fillText('■ 起点    ● 终点',w-105,h-12);
+}
+function update(){
+ const seq=cases[selected].events,frame=Math.floor(cam.currentTime*15)+1;
+ let index=seq.findLastIndex(e=>e[0]<=frame);
+ el('cmd').textContent=index<0?'等待首条动作':seq[index][1];
+ el('counter').textContent='动作 '+(index+1)+' / '+seq.length
+}
+function show(i){
+ selected=i;const row=cases[i];cam.pause();cam.poster=row.image;cam.src=row.video;
+ el('instruction').textContent=row.instruction;el('seq').textContent=row.id;
+ el('status').textContent=statusText(row);el('rate').textContent=row.transport.send_hz.toFixed(2)+' Hz · 发送端';
+ el('end').textContent=meters(row.distance_to_object_m);el('min').textContent=meters(row.closest_m);el('ne').textContent=meters(row.ne_m);
+ el('detail').textContent='实际航程 '+meters(row.path_m)+'　参考航程 '+meters(row.reference_m);
+ el('height').textContent='终点与目标的高度差 '+meters(Math.abs(row.track.at(-1)[2]-row.target[2]))+'　水平距离 '+meters(Math.hypot(row.track.at(-1)[0]-row.target[0],row.track.at(-1)[1]-row.target[1]));
+ [...el('select').children].forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
+ update();draw();
+}
+cases.forEach((r,i)=>{
+ const label=(r.split==='seen'?'Seen ':'Unseen ')+((i%3)+1);
+ const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>show(i);el('select').appendChild(b);
+ const tr=el('rows').insertRow();
+ [label,statusText(r),meters(r.ne_m),meters(r.heading_ne),meters(r.path_m),r.events.length].forEach(s=>tr.insertCell().textContent=s);
+});
+cam.addEventListener('timeupdate',update);new ResizeObserver(draw).observe(canvas);matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);show(0);
+</script>
+</html>

@@ -16,7 +16,7 @@ Can a drone follow a written instruction, recover from a wrong turn, and stop ne
 
 AeroDive explores that question in [TravelUAV](https://github.com/buaa-colalab/TravelUAV) using [PyRUA-Skydive](https://github.com/DAGroup-PKU/PyRUA-Lean/tree/Skydive). The model gets a first-person camera feed and motion feedback. Each move changes what the drone can see, giving the model a chance to correct its course.
 
-The simulator integration and flight results haven’t been released yet.
+**The code is here.** [Get started](docs/getting-started.md) with the offline tests, then try the [simulator bridge](aerodive/bridge.py) or run the [full evaluation](scripts/full_eval.py). The table below describes the benchmark. Flight results are not included in this release.
 
 ## Full evaluation set
 

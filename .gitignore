@@ -11,3 +11,4 @@ __pycache__/
 *.manifest.json
 *.egg-info/
 .env
+runs-*.tar.gz
