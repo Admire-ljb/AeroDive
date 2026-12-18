@@ -13,6 +13,16 @@ AeroDive is a framework for zero-shot UAV vision-language navigation in simulati
 
 At each step, Skydive uses the front, left, right, rear and downward camera views to plan the next move, request a descent or stop. AeroDive executes the commands in AirSim and returns updated views and motion feedback to Skydive.
 
+## Flight demo
+
+**Find the purple car angled across the road beside the rock face.**
+
+<p align="center">
+  <img src="docs/images/town04-purple-car.webp" width="744" alt="The drone follows a road in Town04. A purple car appears in the front view, then fills the downward view as the drone descends and hovers above it.">
+  <br>
+  <em>Time-lapse of a flight in Town04, with synchronized front and downward camera views.</em>
+</p>
+
 ## Getting started
 
 Use Bash on Linux with Git, Python 3.11 and `venv`. You can prepare the task list without a GPU or a Skydive account.
