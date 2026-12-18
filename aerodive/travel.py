@@ -49,13 +49,13 @@ def length(points):
     return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
 
 
-def score(task, states, reason):
+def score(task, states, reason, *, judge=None):
     # TravelUAV uses a spawned object's position for success and the trajectory end for NE.
     points = [s["position"] for s in states]
     gt = [s["position"] for s in task.reference]
     distances = [math.dist(p, task.position) for p in points]
-    success = reason == "stop" and distances[-1] <= 20
-    oracle = success or min(distances) < 20
+    success = (reason == "stop" and distances[-1] <= 20) if judge is None else bool(judge.success)
+    oracle = success or (min(distances) < 20 if judge is None else bool(judge.oracle))
     travelled = length(points)
     allowance = max(0.0, length(gt)-20.0)
     return dict(id=task.seq, termination=reason, success=success, oracle=oracle,

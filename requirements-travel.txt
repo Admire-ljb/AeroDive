@@ -1,0 +1,11 @@
+-r requirements.txt
+torch==2.9.1
+torchvision==0.24.1
+transformers==4.41.2
+timm==0.9.16
+supervision==0.22.0
+addict==2.4.0
+yapf==0.40.2
+pycocotools==2.0.8
+opencv-python-headless==4.10.0.84
+einops>=0.7

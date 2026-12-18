@@ -11,6 +11,8 @@ import time
 from PIL import Image
 from pyrualean.skydive.sim_pipe import SimPipe, send_feedback, send_instruction
 
+from . import skydive
+from .profiles import BASELINE, V2
 from .sim import wrap
 from .travel import save
 
@@ -65,9 +67,14 @@ def pixels(image):
 
 
 class Stream:
-    def __init__(self, pipe, first, movie):
+    def __init__(self, pipe, first, movie, render=pixels):
         self.pipe = pipe
-        self.latest = pixels(first)
+        self.render = render
+        self.latest = self.render(first)
+        self.condition = threading.Condition()
+        self.first_id = None
+        self.encoded_id = 0
+        self.failure = None
         self.movie = movie
         self.stop = threading.Event()
         self.mail = queue.Queue()
@@ -78,8 +85,33 @@ class Stream:
         self.writer = threading.Thread(target=self.transmit, daemon=True)
 
     def publish(self, image):
-        self.latest = pixels(image)
-        self.updates += 1
+        frame = self.render(image)
+        with self.condition:
+            self.latest = frame
+            self.first_id = None
+            self.updates += 1
+
+    def wait_encoded(self, timeout=5):
+        """Wait for a local encoder notice for the current pixels or a repeat.
+
+        Freefall counts input frames from 1 and can skip superseded frames.
+        This does not acknowledge delivery to the remote model.
+        """
+        with self.condition:
+            ready = self.condition.wait_for(
+                lambda: self.failure or (self.first_id is not None and self.encoded_id >= self.first_id),
+                timeout=timeout)
+            if self.failure:
+                raise self.failure
+            if not ready:
+                raise TimeoutError("no encoder notice for decision frame")
+            return self.encoded_id
+
+    def fail(self, exc):
+        self.mail.put(exc)
+        with self.condition:
+            self.failure = exc
+            self.condition.notify_all()
 
     def listen(self):
         try:
@@ -90,28 +122,40 @@ class Stream:
                 elif p["kind"] == "frame":
                     self.received += 1
                     self.last_luma = p.get("luma")
+                    with self.condition:
+                        self.encoded_id = p["frame"]
+                        self.condition.notify_all()
                 elif p["kind"] == "event":
                     event = p["event"]
                     if event["type"] == "computer.command.results":
                         self.acks += len(event["results"])
-                    if event["type"] == "input.text.append" and "pyrua.result" in event.get("text", ""):
-                        self.feedback += 1
+                    if event["type"] == "input.text.append":
+                        try:
+                            result = json.loads(event.get("text", ""))
+                        except json.JSONDecodeError:
+                            continue  # The task text may also mention pyrua.result.
+                        if isinstance(result, dict) and result.get("type") == "pyrua.result":
+                            self.feedback += 1
         except Exception as exc:
-            self.mail.put(exc)
+            self.fail(exc)
 
     def transmit(self):
         try:
             tick = time.monotonic()
             while not self.stop.is_set():
-                frame = self.latest
+                with self.condition:
+                    frame = self.latest
+                    if self.first_id is None:
+                        self.first_id = self.sent + 1
                 self.pipe.frame(frame, b"RGB3")
                 self.times.append(time.monotonic())
                 self.sent += 1
-                self.movie.stdin.write(frame)
+                if self.movie is not None:
+                    self.movie.stdin.write(frame)
                 tick = max(tick + 1/15, time.monotonic())
                 self.stop.wait(max(0, tick - time.monotonic()))
         except Exception as exc:
-            self.mail.put(exc)
+            self.fail(exc)
 
     def stats(self):
         seconds = self.times[-1] - self.times[0] if len(self.times) > 1 else 0
@@ -120,7 +164,7 @@ class Stream:
                     loopback_feedback=self.feedback, last_luma=self.last_luma)
 
 
-def run(sim, first, instruction, out, policy, turns, seconds, binary="freefall"):
+def run(sim, first, instruction, out, policy, turns, seconds, binary="freefall", *, profile=BASELINE):
     loopback = policy != "skydive"
     if policy == "loopback":
         plan = ["state()", "turn(30)", "move(6,0,0)", "stop()"]
@@ -128,7 +172,12 @@ def run(sim, first, instruction, out, policy, turns, seconds, binary="freefall")
         plan = heading_plan(instruction)
     else:
         plan = []
-    prompt = f"{GUIDE}\nBudget: {turns} commands.\nTask: {instruction}"
+    adapted = profile == V2
+    guide = skydive.GUIDE if adapted else GUIDE
+    bearing = skydive.initial_bearing(instruction) if adapted else None
+    prompt = f"{guide}\nBudget: {turns} commands.\nTask: {instruction}"
+    if bearing is not None:
+        prompt += f"\nNormalized initial direction: {bearing:+.2f} degrees relative to start."
     config = out/"session.json"
     save(config, {"context": prompt})
     first.save(out/"000.png")
@@ -146,7 +195,13 @@ def run(sim, first, instruction, out, policy, turns, seconds, binary="freefall")
         feed.reader.start()
         feed.writer.start()
         try:
-            send_instruction(pipe, "Task: " + instruction + "\nUse turn, move, state or stop now.")
+            if adapted:
+                feed.wait_encoded()
+                initial = skydive.observation(sim.initial, sim.initial, sim.initial, bearing, False)
+                send_instruction(pipe, f"Task: {instruction}\nState: {json.dumps(initial)}\n"
+                                 "Use turn, move, state or stop. Begin now with one computer.text call.")
+            else:
+                send_instruction(pipe, "Task: " + instruction + "\nUse turn, move, state or stop now.")
             for turn in range(1, turns+1):
                 if loopback:
                     text = plan[turn-1]
@@ -176,6 +231,7 @@ def run(sim, first, instruction, out, policy, turns, seconds, binary="freefall")
                     break
                 cid = p["command_id"]
                 cmd = p["command"]
+                before = sim.states[-1]
                 completed.add(cid)
                 ok, error, name = True, None, None
                 try:
@@ -195,15 +251,25 @@ def run(sim, first, instruction, out, policy, turns, seconds, binary="freefall")
                 frame = sim.frame()
                 frame.save(out/f"{turn:03d}.png")
                 feed.publish(frame)
+                info = {}
+                if adapted:
+                    info["decision_frame"] = feed.wait_encoded()
+                    current = sim.states[-1]
+                    state = skydive.observation(sim.initial, before, current, bearing, sim.collision)
+                    state.update(settled=sim.settled, speed_mps=round(current["speed_mps"], 2))
+                else:
+                    state = sim.feedback()
                 response = dict(type="pyrua.result", command_id=cid, succeeded=ok,
-                                status="SUCCESS" if ok else "ERROR", state=sim.feedback(),
+                                status="SUCCESS" if ok else "ERROR", state=state,
                                 results=[dict(method=name, value=ok)], remaining=turns-turn)
                 if error:
                     response.update(error=error, tools="move(forward,right,up), turn(degrees), state(), stop()")
+                    if adapted and error == "motion outside bounds":
+                        response["error"] += ": turn within +/-180, move vector length in (0,24] m. Reduce the step."
                 pipe.event(dict(type="sim.result", command_id=cid, succeeded=ok))
                 send_feedback(pipe, response)
                 print(json.dumps(dict(t=time.monotonic()-started, command=cmd, frame=p.get("frame"),
-                                      **response), ensure_ascii=False), file=log, flush=True)
+                                      **info, **response), ensure_ascii=False), file=log, flush=True)
                 if loopback and not ok and not sim.collision and policy == "loopback":
                     raise RuntimeError(str(error))
                 if reason in ("collision", "stop"):

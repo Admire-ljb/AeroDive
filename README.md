@@ -1,47 +1,87 @@
 # AeroDive
 
-> I've completely solved zero-shot UAV vision-language navigation.<br>
-> A new era—the AeroDive era—is coming.<br>
-> Code coming soon 👀
+**Zero-shot vision-language navigation in AirSim with Skydive and TravelUAV**
+
+AeroDive connects [PyRUA-Skydive](https://github.com/DAGroup-PKU/PyRUA-Lean/tree/Skydive) to the [TravelUAV](https://github.com/buaa-colalab/TravelUAV) simulator. Given a written instruction and five camera views, Skydive chooses a route, identifies the target, requests descent and decides when to stop. The adapter executes each move in AirSim and records the flight for scoring and replay.
+
+[Getting started](docs/getting-started.md) · [V3.11 results](#five-map-pilot) · [How it works](#closed-loop-experiment-design) · [Dataset](#full-evaluation-set)
 
 <p align="center">
   <img src="docs/images/which-palm-tree.webp" width="680" alt="A cat pilot hears “Turn left at the palm tree.” The island is covered in palms. “Which one?”">
 </p>
 
-🏝️ The full TravelUAV evaluation covers **3,005 episodes across 12 maps**. [Dataset breakdown](#full-evaluation-set) · [Experiment design](#closed-loop-experiment-design)
+## Five-map pilot
 
-## Zero-shot UAV vision-language navigation
+**V3.11 succeeded on 3 of 5 fixed episodes.** Each version flew once on the same three seen and two unseen tasks. These episodes were used during development. The results describe those five flights per version and do not estimate performance on the full 3,005-episode validation set.
 
-Can a drone follow a written instruction, recover from a wrong turn, and stop near its target without any task-specific training?
+| Version | Success (SR) ↑ | Oracle success (OSR) ↑ | SPL ↑ | Navigation error (NE) ↓ | Decisions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| V3.9 | 2/5 (40%) | 40% | 32.80% | 61.01 m | 339 |
+| V3.10 | 1/5 (20%) | 40% | 14.88% | 72.68 m | 178 |
+| **V3.11** | **3/5 (60%)** | **60%** | **49.37%** | 64.97 m | 165 |
 
-AeroDive explores that question in [TravelUAV](https://github.com/buaa-colalab/TravelUAV) using [PyRUA-Skydive](https://github.com/DAGroup-PKU/PyRUA-Lean/tree/Skydive). The model gets a first-person camera feed and motion feedback. Each move changes what the drone can see, giving the model a chance to correct its course.
+Success requires an explicit stop within 20 m of the object. OSR counts success or a planned waypoint reaching the target region. SPL weights success by path efficiency. NE measures the distance to the reference trajectory endpoint. The distances below are measured to the object itself.
 
-**The code is here.** [Get started](docs/getting-started.md) with the offline tests, then try the [simulator bridge](aerodive/bridge.py) or run the [full evaluation](scripts/full_eval.py). The table below describes the benchmark. Flight results are not included in this release.
+| Map | Split | Target | V3.11 outcome | Final distance |
+| --- | --- | --- | --- | ---: |
+| ModernCityMap | seen | Green motorcycle | Success | 4.65 m |
+| ModularPark | unseen | Red car | Stopped near a different red car | 237.77 m |
+| NewYorkCity | seen | Warning sign | Lost altitude during cruise and failed to stabilize | 77.14 m |
+| Carla_Town04 | unseen | Purple car | Success | 5.70 m |
+| Carla_Town07 | seen | Blue car | Success | 5.41 m |
 
-## Full evaluation set
+All four requested descents reached a stable hover. The ModularPark flight illustrates why hovering safely and identifying the right object need separate checks. Multiple red cars matched the neighborhood description. The final position was 48° off the bearing in the instruction, measured from the launch point.
 
-| Validation split | Maps | Frame entries | Episodes |
-| --- | ---: | ---: | ---: |
-| `seen` | 11 | 75,374 | 1,418 |
-| `unseen` | 9 | 89,222 | 1,587 |
-| **Total** | **12** | **164,596** | **3,005** |
+## Run V3.11
+
+Follow the [setup guide](docs/getting-started.md) to install the Python dependencies and check out the pinned TravelUAV and PyRUA sources. From the repository root on Linux, run the offline checks and inspect the five selected tasks without starting AirSim or contacting Skydive.
+
+```bash
+source scripts/env.sh
+python -m unittest discover -s tests
+python scripts/full_eval.py --profile skydive-descent-maps --collect-only
+cat runs/pilot-skydive-depth-v311-maps/manifest.json
+```
+
+For online flights, prepare the simulator assets and Freefall as described in the guide. You need a Vulkan-capable GPU and an account with Skydive access. The following run sends simulated camera views, instructions and motion feedback to the online service and consumes account quota.
+
+```bash
+codex login status
+python -u scripts/full_eval.py --profile skydive-descent-maps
+python scripts/status.py --profile skydive-descent-maps --check
+```
+
+Keep the explicit `--profile` argument. It selects [five fixed tasks](aerodive/profiles.py), allows up to 200 decisions per episode and resumes from recorded results. Omitting it selects the full baseline evaluation. Logs and predictions go to `runs/pilot-skydive-depth-v311-maps/`. The repository includes [replay](scripts/flight_review.py) and [diagnostic](scripts/audit_v39.py) tools. Generate the flight archives locally to compare versions.
 
 ## Closed-loop experiment design
 
 ```mermaid
 flowchart LR
     T["Instruction"] --> M["Skydive"]
-    S["TravelUAV simulator"] -->|Camera frames| V["PyRUA video stream"]
-    V -->|Live video| M
-    M -->|Action request| A["AeroDive adapter"]
-    A -->|Simulated motion| S
-    S -->|Motion feedback| M
+    S["TravelUAV / AirSim"] -->|Five RGB views| V["PyRUA WebRTC"]
+    V -->|15 Hz mosaic| M
+    M -->|Trajectory, descent or stop| A["AeroDive adapter"]
+    A -->|Motion commands| S
+    S -->|Pose and motion history| M
+    S -->|Local depth and contact| A
     S -->|Trajectory and stop reason| E["Evaluation"]
 ```
 
-1. **Offline replay.** Match each instruction to its camera frames and pose logs, then check that the timestamps line up.
-2. **Closed-loop flight.** For each simulated flight, record the view and pose before and after each action, along with its latency, so we can trace a wrong turn back to the decision that caused it.
-3. **Evaluation by split.** Report success rate, navigation error, and interaction latency separately for `seen` and `unseen`. Keep the episode IDs so others can replay failures.
+1. **Observe.** AirSim pauses while Skydive considers the latest front, left, right, rear and downward views. V3.10 and V3.11 convert the raw BGR images to RGB once before streaming. The model receives launch-relative state history. The reference path and exact target coordinates stay out of the policy input.
+2. **Navigate.** Skydive selects the route and cruise height. The [altitude controller](aerodive/altitude.py) tracks that height relative to launch on level moves. The adapter checks local clearance and monitors flight stability. V3.11 asks the model to check a candidate's placement, orientation and relationship to landmarks when several objects share a color.
+3. **Descend and stop.** On request, the [descent controller](aerodive/depth_landing.py) targets a hover 4 m above the surface. V3.11 [measures progress](aerodive/descent_progress.py) using simulator time. Less than 10 cm of downward progress in two simulated seconds counts as a stall. Contact ends the maneuver immediately. After a verified hover, Skydive checks the close-up views and decides whether to stop.
+
+The five-map pilot uses no task-specific training, external object detector or ground-truth navigation hints. The separate assisted `travel-mllm` profile uses different inputs and models.
+
+## Full evaluation set
+
+TravelUAV's validation indexes cover **3,005 episodes across 12 maps**. Some maps appear in both splits. The [manifest builder](scripts/prepare_full.py) checks the episode IDs and split membership.
+
+| Validation split | Maps | Frame entries | Episodes |
+| --- | ---: | ---: | ---: |
+| `seen` | 11 | 75,374 | 1,418 |
+| `unseen` | 9 | 89,222 | 1,587 |
+| **Total** | **12** | **164,596** | **3,005** |
 
 <p align="center">
   <img src="docs/images/works-on-my-island.webp" width="420" alt="A smug cat pilot with a laptop on a tiny tropical island says “It works on my island.”">

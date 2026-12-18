@@ -1,0 +1,256 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AeroDive · 飞行记录</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1520;color:#f1f6fb;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1250px;padding:27px 30px;margin:auto}
+header,.row,nav,.controls,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row{justify-content:space-between}header{font-size:13px;letter-spacing:1.5px;color:#91abbd}strong,#stage{color:#62ebca}h1{font-size:29px;margin:15px 0}nav{margin-bottom:20px}button,select{font:inherit;font-size:14px;color:#c7d8e7;border:1px solid #31475a;background:#142637;padding:8px 14px;border-radius:8px;cursor:pointer}button:hover,button[aria-pressed=true]{background:#223f50;border-color:#57cdb3;color:#91ffe0}button:focus-visible,input:focus-visible{outline:2px solid white}#play{background:#74e6c6;color:#102436;font-weight:650;width:85px}small,p,summary{font-size:14px;color:#a9becd}summary{cursor:pointer}
+.workspace{display:grid;grid-template-columns: minmax(0,1.94fr) minmax(250px,1fr);gap:18px}.views{display:grid;grid-template-columns:2fr 1fr;gap:10px}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cam{position:relative;aspect-ratio:1;overflow:hidden;border-radius:10px;border:0;padding:0;background:#142637;width:100%;display:block}.cam img{pointer-events:none;display:block;position:absolute;width:500%;height:100%;top:0;max-width:none}
+.cam span{position:absolute;left:8px;top:8px;background:#0b1723e5;color:white;padding:3px 10px;border-radius:6px}.cam b{position:absolute;bottom:9px;right:8px;color:white;background:#0b1723d9;font-weight:500;font-size:13px;padding:4px 9px;border-radius:5px}
+.views{display:flex;align-items:center}.large{flex:1.05}.tiles{flex:1}.panel{padding:17px 20px;background:#102131;border:1px solid #263b50;border-radius:12px;display:flex;flex-direction:column;gap:12px}.map{flex:1;min-height:116px;position:relative}.map svg{position:absolute;height:100%;width:100%}.metric{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;border-top:1px solid #2c4255;padding-top:12px}.metric small{font-size:13px}.metric b{display:block;font-size:20px}#goal{color:#ffbd70}.time{margin:14px 0 6px}input{width:100%;accent-color:#64e2c1;cursor:pointer}.controls{margin:12px 0 18px}#firstLand{margin-left:auto}details{border-top:1px solid #2a3e50;padding:12px 0}#instruction{white-space:pre-wrap}.badge{padding:6px 12px;border-radius:7px;background:#253b4b}p{margin:8px 0}
+@media(max-width:890px){.workspace{grid-template-columns:1fr}.panel{display:grid;grid-template-columns:1fr 1fr}.map{grid-column:1/-1;height:155px}.metric{grid-column:1/-1}.panel .row:nth-child(3){grid-column:1/-1}main{padding:16px}.controls{gap:6px}button,select{padding:7px 10px;font-size:13px}#firstLand{margin:0}}
+@media(max-width:550px){.views{display:block}.tiles{margin-top:9px;gap:5px;grid-template-columns:repeat(4,1fr)}.cam span{top:3px;left:3px;padding:2px 4px;font-size:12px}header{font-size:11px}h1{font-size:23px}.panel{display:flex}.map{flex:auto}.metric b{font-size:18px}nav{gap:5px}}
+.scores{overflow-x:auto;margin:17px 0}table{width:100%;text-align:right;border-collapse:collapse;white-space:nowrap;font-size:14px}td,th{padding:9px 10px;border-bottom:1px solid #263b50}td:first-child,th:first-child{text-align:left}th{color:#a9becd;font-weight:500}td button{padding:4px 9px}tr.current{background:#153241}h2{font-size:20px;margin:22px 0 6px}
+.tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr));gap:12px;margin:12px 0}
+.tracks button{text-align:left;min-width:0;padding:12px 14px}.tracks svg{display:block;width:100%;margin:8px 0}
+.tracks .row{letter-spacing:0}.tracks i{color:#ffc176;font-style:normal}#paired button{font-size:13px}
+#paired tr.current{background:#142e3d}#paired [aria-pressed=true]{border-color:#6ae3cc}
+#replanNote{color:#d1bcff;overflow-wrap:anywhere}#nextReplan{color:#d1bcff;border-color:#7c6d9a}
+#altitudeNote{color:#9fc8ff}
+#recoveryNote,#nextRecovery{color:#ff9f91}#nextRecovery{border-color:#b16d67}
+</style></head><body><main>
+<header><strong>AERODIVE　/　TRAVELUAV</strong><div class="tabs" id="versions" aria-label="回放版本"></div></header>
+<div class="row"><h1 id="title"></h1><div class="badge" id="status"></div></div>
+<nav id="nav" aria-label="飞行任务"></nav>
+<p id="colorNote" hidden></p>
+<div class="workspace">
+<div class="views"><div class="large" id="main"></div><div class="tiles" id="others"></div></div>
+<div class="panel"><div class="row"><b>俯视航迹</b><small>上北 · 右东</small></div>
+<div class="map"><svg id="map" viewBox="0 0 320 180" aria-label="飞行路径及目标"></svg></div>
+<div class="row"><strong>● 当前位置</strong><span id="goal">◎ 目标</span><small>灰线为全程</small></div>
+<div class="metric" id="metric"></div></div>
+</div>
+<div class="row time"><b id="stage"></b><small id="count"></small></div>
+<p id="altitudeNote" hidden></p>
+<p id="replanNote" hidden></p>
+<p id="recoveryNote" hidden></p>
+<p id="descentNote" hidden></p>
+<input type="range" id="seek" min="0" step="1" value="0" aria-label="选择采样画面">
+<div class="controls"><button id="play">播放</button><button id="prev">上一帧</button><button id="next">下一帧</button>
+<select id="rate" aria-label="回放速度"><option value="0.5">0.5 倍</option><option value="1" selected>1 倍</option><option value="2">2 倍</option><option value="4">4 倍</option></select>
+<button id="nextReplan" hidden>查看退回重选</button><button id="nextRecovery" hidden>查看姿态恢复</button><button id="firstLand">跳至下降请求</button><button id="closest">水平最近</button><button id="last">终点</button></div>
+<details><summary>查看原始导航指令</summary><p id="instruction"></p></details>
+<section id="comparison" hidden>
+<h2 id="analysisTitle"></h2>
+<div class="tracks" id="tracks"></div>
+<p>曲线为每轮结束时相对起点的高度，各版坐标尺度一致。金色标记表示重访，即搜索移动后与至少 10 轮前的起点或搜索位置水平相距不超过 5 米。下降和判停不计入搜索。重访可能是有意回看，仅用于复盘。</p>
+<p id="altitudeGuide" hidden>浅蓝虚线表示巡航设定高度，仅显示有记录的轮次。高度相对于起点计算，向上为正。地面高低变化会影响实际净空。</p>
+<p id="replanGuide" hidden>紫色标记表示动作在执行前被退回重选。此时仿真保持暂停，沿用上一帧。退回会占用一轮决策，不计入搜索移动、重访或下降请求。</p>
+<p id="recoveryGuide" hidden>红色方块表示动作结束后触发了姿态恢复。点击「查看姿态恢复」可跳到恢复后的画面，按上一帧查看同轮恢复前的画面。整轮只算一次移动，曲线和重访统计使用恢复后的位置。</p>
+<h2>同一组任务的版本对照</h2>
+<div class="scores"><table><thead><tr><th>版本</th><th>成功率 SR</th><th>OSR</th><th>SPL</th><th>平均终点误差 NE</th><th>碰撞</th><th>误停</th><th>决策轮数</th></tr></thead><tbody id="overall"></tbody></table></div>
+<div class="scores"><table><thead><tr id="columns"></tr></thead><tbody id="paired"></tbody></table></div>
+<p>点击结果可跳到该版本的最后一帧。旧版成绩取自历史记录，按任务 ID 配对。每图各一条，仅供逐案复盘。</p>
+<p>终点距离按目标物计算，NE 按参考轨迹终点计算。碰撞数沿用评测结果，包含路径卡滞。标有「未记录接触」的任务在保存的 AirSim 状态中没有接触信号。</p>
+<p id="descentGuide" hidden>V3.11 按仿真时间和垂直位移判断下降进度。未接触时的下降卡滞单独计数，中断时仅保留实际采样。旧版没有单列这项结果，表中以「—」表示。</p>
+</section>
+<h2 id="summary"></h2>
+<div class="scores"><table><thead><tr><th>地图</th><th>划分</th><th>目标</th><th>轮数</th><th>最近距离</th><th>终点距离</th><th>悬停 / 请求</th><th>结束原因</th><th>结果</th></tr></thead><tbody id="scores"></tbody></table></div>
+<p>点击地图名切换回放。表中距离按所有保存的飞行状态计算。成功要求主动判停，且最终三维距离不超过 20 米。悬停表示下方净空和飞行状态已达标，仍须确认目标。若发起下降时已在悬停高度，控制器可以直接制动。</p>
+<p>点击小图切换主视角，用左右方向键逐帧查看。画面来自保存的五路相机采样，按动作顺序播放，下降段放慢，判停沿用悬停画面。时间间隔不代表实时时长。</p>
+<p>距离和轨迹根据实测位姿在评测后计算。高差为正表示飞行器高于目标。图中的目标标记和数值仅用于复盘。</p>
+</main><script>
+const batches=__CASES__
+let cases=batches[0]
+const $=id=>document.getElementById(id)
+const descentReview=batches[0][0].version==='V3.11'
+const colorReview=descentReview||batches[0][0].version==='V3.10'
+const recoveryReview=colorReview||batches[0][0].version==='V3.9'
+const clearanceReview=recoveryReview||['V3.7','V3.8'].includes(batches[0][0].version)
+const rejectionText={invalid_clearance:'无法读取有效净空',unsafe_brake:'低空制动余量不足',low_path:'当前航迹净空不足'}
+if(descentReview){
+ $('descentGuide').hidden=false
+ const heading=document.createElement('th')
+ heading.textContent='下降卡滞'
+ $('overall').parentElement.tHead.rows[0].append(heading)
+}
+if(clearanceReview){
+ $('replanGuide').hidden=false
+ $('recoveryGuide').hidden=!recoveryReview
+ const labels=['退回重选']
+ if(recoveryReview)labels.push('恢复稳定 / 尝试')
+ for(const table of ['scores','overall'])for(const label of labels){
+    const heading=document.createElement('th')
+    heading.textContent=label
+    $(table).parentElement.tHead.rows[0].append(heading)
+ }
+}
+const views=['前视','左视','右视','后视','下视']
+let c,idx=0,k=0,cam=4,playing=false,clock,now=0,points,goal,buttons=[]
+const tile=()=>{const b=document.createElement('button');b.className='cam';b.innerHTML='<img alt=""><span></span>';return b}
+for(let j=0;j<5;j++){let b=tile();buttons.push(b);$(j?'others':'main').append(b);b.onclick=()=>{cam=Number(b.dataset.cam);layout()}}
+function layout(){
+ let order=[cam,...[4,0,3,1,2].filter(x=>x!==cam)]
+ buttons.forEach((b,j)=>{let id=order[j];b.dataset.cam=id;b.firstChild.style.left=-100*id+'%';b.lastChild.textContent=views[id];b.setAttribute('aria-label','查看'+views[id])})
+}
+function plot(){
+ let path=c.path.concat([c.target]),xs=path.map(p=>p[0]),ys=path.map(p=>p[1])
+ let x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y,r=Math.min(280/Math.max(10,w),148/Math.max(10,h))
+ const xy=p=>[160+(p[0]-x-w/2)*r,90+(p[1]-y-h/2)*r]
+ points=c.path.map(xy);goal=xy(c.target)
+}
+function draw(){
+ let f=c.frames[k],p=points[f.sample]
+ let uri='data:image/jpeg;base64,'+f.image
+ buttons.forEach(b=>b.firstChild.src=uri)
+ $('seek').value=k
+ const marker=$('tracks').querySelector('[data-cursor]')
+ if(marker){
+    marker.setAttribute('cx',34+286*f.step/Number(marker.dataset.end))
+    const height=f.d[2]-c.frames[0].d[2]
+    marker.setAttribute('cy',12+80*(Number(marker.dataset.hi)-height)/(Number(marker.dataset.hi)-Number(marker.dataset.lo)))
+ }
+ $('count').textContent='画面 '+(k+1)+' / '+c.frames.length+'　·　状态 '+f.sample+' / '+(c.path.length-1)
+ $('stage').textContent='第 '+f.step+' / '+c.steps+' 轮　·　'+f.label+(f.final&&f.code!=='stop'?'　·　'+c.outcome:'')
+ $('descentNote').hidden=!Number.isInteger(f.descent_samples)
+ if(!$('descentNote').hidden){
+    const detail=['下降末段采样 '+f.descent_samples+' / 5']
+    const {duplicate_ticks,legacy_stall_windows}=f.tracking
+    if(Number.isInteger(duplicate_ticks))detail.push('重复时间戳 '+duplicate_ticks+' 次')
+    if(Number.isInteger(legacy_stall_windows))detail.push('旧卡滞判据触发 '+legacy_stall_windows+' 个窗口')
+    $('descentNote').textContent=detail.join('　·　')
+ }
+ $('altitudeNote').hidden=!f.altitude&&!Number.isFinite(f.clearance_m)
+ if(!$('altitudeNote').hidden){
+    const {target_m,correction_m,mode}=f.altitude||{}
+    const detail=['相对起点高度 '+(f.d[2]-c.frames[0].d[2]).toFixed(2)+' m']
+    if(Number.isFinite(f.clearance_m))detail.push('机下净空 '+f.clearance_m.toFixed(2)+' m')
+    if(Number.isFinite(target_m))detail.push('巡航设定 '+target_m.toFixed(2)+' m')
+    if(mode==='hold'&&Number.isFinite(correction_m))detail.push('向上补偿指令 '+correction_m.toFixed(2)+' m')
+    if(mode)detail.push(({hold:'平飞定高',explicit:'自主变高',released:'解除定高',pass:'原指令执行',landing:'下降'})[mode]||mode)
+    $('altitudeNote').textContent=detail.join('　·　')
+ }
+ $('replanNote').hidden=f.code!=='replan'
+ if(f.code==='replan'){
+    const check=f.preflight||{}
+    const detail=[rejectionText[f.reason]||f.reason]
+    if(Number.isFinite(check.clearance_m))detail.push('下方净空 '+check.clearance_m.toFixed(2)+' m')
+    if(Number.isFinite(check.speed_mps))detail.push('速度 '+check.speed_mps.toFixed(2)+' m/s')
+    $('replanNote').textContent='本轮未移动，沿用上一帧。'+detail.join('　·　')
+ }
+ $('recoveryNote').hidden=f.code!=='recovery'
+ if(f.code==='recovery'){
+    const r=f.recovery
+    const detail=[r.settled?'已稳定':'未稳定',
+        '倾角 '+r.tilt_before_deg.toFixed(1)+'° → '+r.tilt_after_deg.toFixed(1)+'°',
+        '漂移 '+r.drift_m.toFixed(2)+' m']
+    if(!Number.isFinite(r.clearance_m))detail.push('恢复后净空不可用')
+    $('recoveryNote').textContent=detail.join('　·　')
+ }
+ $('metric').innerHTML=['三维距离','水平距离','高于目标'].map((label,i)=>'<div><small>'+label+' / m</small><b>'+f.d[i].toFixed(2)+'</b></div>').join('')
+ $('map').innerHTML='<polyline fill="none" stroke="#42586d" stroke-width="3" points="'+points.join(' ')+'"/><polyline fill="none" stroke="#62ebca" stroke-width="3" points="'+points.slice(0,f.sample+1).join(' ')+'"/><circle cx="'+goal[0]+'" cy="'+goal[1]+'" r="10" fill="none" stroke="#ffbf71" stroke-width="2"/><circle cx="'+p[0]+'" cy="'+p[1]+'" r="5" fill="#62ebca"/>'
+}
+function pause(){playing=false;clearTimeout(clock);$('play').textContent='播放'}
+function play(){
+ playing=true;$('play').textContent='暂停'
+ let delay=c.frames[k].ticks*1000/(12*Number($('rate').value))
+ clock=setTimeout(()=>{if(k==c.frames.length-1){pause();return}k++;draw();play()},delay)
+}
+function seek(i){pause();k=Math.min(Math.max(0,i),c.frames.length-1);draw()}
+function select(i){
+ idx=i;c=cases[i];pause()
+ if(colorReview){
+    $('colorNote').hidden=false
+    $('colorNote').textContent=c.version==='V3.9'?'V3.9 回放保留了发送时的红蓝通道互换。':c.version+' 将五路相机画面从 BGR 转为 RGB 后发送。'
+ }
+ $('versions').innerHTML=batches.map((g,j)=>'<button data-version="'+j+'" aria-pressed="'+(cases===g)+'">'+g[0].version+' 回放</button>').join('')
+ $('summary').textContent=c.version+'　·　成功 '+cases.filter(t=>t.success).length+' / '+cases.length+'　·　共 '+cases.reduce((n,t)=>n+t.steps,0)+' 轮决策'
+ $('scores').innerHTML=cases.map((t,j)=>'<tr class="'+(j===i?'current':'')+'"><td><button data-i="'+j+'">'+t.scene+'</button></td><td>'+t.split+'</td><td>'+t.name+'</td><td>'+t.steps+'</td><td>'+t.closest.toFixed(2)+' m</td><td>'+t.final_m.toFixed(2)+' m</td><td>'+t.hovers+' / '+t.attempts+'</td><td>'+t.outcome+'</td><td style="color:'+(t.success?'#6ee7c9':'#ffca82')+'">'+(t.success?'成功':'失败')+'</td></tr>').join('')
+ if(clearanceReview)cases.forEach((t,j)=>$('scores').rows[j].insertCell().textContent=t.replans)
+ if(recoveryReview)cases.forEach((t,j)=>$('scores').rows[j].insertCell().textContent=t.settled_recoveries+' / '+t.recoveries)
+ $('title').textContent=c.scene+'　/　'+c.name+'　·　'+c.id.slice(0,6)
+ $('status').textContent=(c.success?'成功':'失败')+'　·　'+c.outcome
+ $('status').style.color=c.success?'#6ee7c9':'#ffca82'
+ $('instruction').textContent=c.prompt
+ $('seek').max=c.frames.length-1
+ $('nav').innerHTML=cases.map((t,j)=>'<button aria-pressed="'+(j===idx)+'" data-i="'+j+'">0'+(j+1)+'　'+t.name+'</button>').join('')
+ let first=c.frames.findIndex(f=>f.code==='landing'||f.code==='hover')
+ $('firstLand').hidden=first<0;$('firstLand').onclick=()=>seek(['replan','recovery'].includes(c.frames[first-1].code)?first:first-1)
+ for(const [id,code,count] of [['nextReplan','replan',c.replans],['nextRecovery','recovery',c.recoveries]]){
+    $(id).hidden=!count
+    $(id).onclick=()=>{
+        const next=c.frames.findIndex((f,j)=>j>k&&f.code===code)
+        seek(next<0?c.frames.findIndex(f=>f.code===code):next)
+    }
+ }
+ if(batches.length>1)renderTracks()
+ plot();layout();seek(0)
+}
+$('closest').onclick=()=>seek(c.frames.reduce((m,f,i)=>f.d[1]<c.frames[m].d[1]?i:m,0))
+$('nav').onclick=e=>{if(e.target.dataset.i!=null)select(+e.target.dataset.i)}
+$('scores').onclick=e=>{if(e.target.dataset.i!=null){select(+e.target.dataset.i);$('title').scrollIntoView()}}
+function changeVersion(e){
+ const button=e.target.closest('button[data-version]')
+ if(!button)return
+ const step=c.frames[k].step, end=k===c.frames.length-1
+ cases=batches[+button.dataset.version];select(idx)
+ const n=c.frames.findIndex(f=>f.step>=step)
+ seek(end||n<0?c.frames.length-1:n)
+}
+$('versions').onclick=$('tracks').onclick=changeVersion
+function renderTracks(){
+ const series=batches.map(g=>g[idx])
+ const targets=series.map(t=>t.frames.filter(f=>Number.isFinite(f.altitude?.target_m)))
+ const values=series.flatMap(t=>t.heights).concat(targets.flat().map(f=>f.altitude.target_m))
+ for(const t of series)for(const f of t.frames)if(t.recoveries)values.push(f.d[2]-t.frames[0].d[2])
+ $('altitudeGuide').hidden=!targets.some(rows=>rows.length)
+ const min=Math.min(-5,Math.floor(Math.min(...values)/5)*5),max=Math.max(5,Math.ceil(Math.max(...values)/5)*5)
+ const lo=Math.min(min,-Math.ceil(max/20)*5),hi=Math.max(max,Math.ceil(-min/20)*5)
+ const end=Math.max(...series.map(t=>t.steps))
+ const x=i=>34+286*i/end,y=h=>12+80*(hi-h)/(hi-lo)
+ $('analysisTitle').textContent='搜索航迹　·　'+c.scene
+ $('tracks').innerHTML=series.map((t,j)=>{
+    const path=t.heights.map((h,i)=>x(i)+','+y(h)).join(' ')
+    const setpoints=targets[j].map(f=>'M'+x(f.step-1)+' '+y(f.altitude.target_m)+' H'+x(f.step)).join(' ')
+    const reference=setpoints?'<path d="'+setpoints+'" stroke="#9fc8ff" stroke-width="1.6" stroke-dasharray="3 2" fill="none"/>':''
+    const dots=t.revisit_steps.map(i=>'<circle r="2" fill="#ffc176" cx="'+x(i)+'" cy="'+y(t.heights[i])+'"/>').join('')
+    const returned=t.frames.filter(f=>f.code==='replan').map(f=>'<circle r="3" fill="#c8a8ff" cx="'+x(f.step)+'" cy="'+y(t.heights[f.step])+'"/>').join('')
+    const recovered=t.frames.filter(f=>f.code==='recovery').map(f=>'<rect x="'+(x(f.step)-4)+'" y="'+(y(t.heights[f.step])-4)+'" width="8" height="8" stroke="#ff9f91" stroke-width="2" fill="none"/>').join('')
+    const cursor=c===t?'<circle data-cursor data-end="'+end+'" data-hi="'+hi+'" data-lo="'+lo+'" r="3.8" fill="white" stroke="#0b1723" stroke-width="1.4"/>':''
+    const grid=[hi,0,lo].map(h=>'<text x="26" y="'+(y(h)+4)+'" text-anchor="end">'+h+'</text><path stroke="#40586a" d="M34 '+y(h)+' H320"/>').join('')
+    return '<button data-version="'+j+'" aria-pressed="'+(c===t)+'"><div class="row"><b>'+t.version+'</b><span>最高 '+t.peak.toFixed(1)+' m</span></div>'+
+        '<svg viewBox="0 0 330 117" font-size="11" fill="#a6bdce" aria-label="各轮相对起点高度，单位米">'+grid+
+        '<polyline stroke="#63e1cc" stroke-width="2" fill="none" points="'+path+'"/>'+reference+dots+returned+cursor+recovered+
+        '<text x="34" y="111">起点</text><text x="320" y="111" text-anchor="end">第 '+end+' 轮</text></svg>'+
+        '<div class="row"><i>重访 '+t.revisits+' / '+t.search_steps+' 轮</i><span>共 '+t.steps+' 轮</span></div></button>'
+ }).reverse().join('')
+ Array.from($('paired').rows).forEach((row,i)=>row.classList.toggle('current',i===idx))
+ $('paired').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.index===idx&&batches[+b.dataset.version]===cases))
+}
+if(batches.length>1){
+ $('comparison').hidden=false
+ const order=batches.map((_,i)=>i).reverse()
+ $('columns').innerHTML=['地图','目标',...order.flatMap(j=>[batches[j][0].version+' 结果','终点距离']),'轮数变化'].map(s=>'<th>'+s+'</th>').join('')
+ const tr=items=>'<tr>'+items.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+ $('overall').innerHTML=[...batches].reverse().map(group=>{
+   const sum=fn=>group.reduce((n,r)=>n+Number(fn(r)),0),avg=fn=>(sum(fn)/group.length).toFixed(2)
+   const totals=[group[0].version,avg(t=>100*t.success)+'%',avg(t=>100*t.oracle)+'%',avg(t=>t.spl)+'%',avg(t=>t.ne)+' m',sum(t=>t.outcome==='碰撞'),sum(t=>t.outcome==='主动判停'&&!t.success),sum(t=>t.steps)]
+   if(descentReview)totals.push(group[0].version==='V3.11'?sum(t=>t.outcome==='下降卡滞'):'—')
+   if(clearanceReview)totals.push(sum(t=>t.replans))
+   if(recoveryReview)totals.push(sum(t=>t.settled_recoveries)+' / '+sum(t=>t.recoveries))
+   return tr(totals)
+ }).join('')
+ $('paired').innerHTML=batches[0].map((r,i)=>{
+    const note=t=>t.outcome==='碰撞' && t.contact===false?'（未记录接触）':''
+    const link=(t,j)=>'<button data-index="'+i+'" data-version="'+j+'">'+(t.success?'成功':t.outcome==='主动判停'?'误停':t.outcome)+note(t)+'</button>'
+    const results=order.flatMap(j=>[link(batches[j][i],j),batches[j][i].final_m.toFixed(2)+' m'])
+    return tr([r.scene,r.name,...results,order.map(j=>batches[j][i].steps).join(' → ')])
+ }).join('')
+ $('paired').onclick=e=>{const d=e.target.dataset;if(d.index==null)return;cases=batches[+d.version];select(+d.index);seek(c.frames.length-1);$('title').scrollIntoView()}
+}
+$('play').onclick=()=>{if(playing)pause();else{if(k===c.frames.length-1)seek(0);play()}}
+$('rate').onchange=()=>{if(playing){pause();play()}}
+$('seek').oninput=e=>seek(+e.target.value)
+$('prev').onclick=()=>seek(k-1);$('next').onclick=()=>seek(k+1);$('last').onclick=()=>seek(c.frames.length-1)
+document.onkeydown=e=>{if(e.target.tagName==='SELECT')return;if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(k+(e.key==='ArrowLeft'?-1:1))}}
+select(0)
+</script></body></html>
