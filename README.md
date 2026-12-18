@@ -1,10 +1,15 @@
 # AeroDive
 
-**Zero-shot vision-language navigation in AirSim with Skydive and TravelUAV**
+> We've completely solved zero-shot UAV vision-language navigation.<br>
+> A new era—the AeroDive era—is coming. 👀
+
+😉 So far, V3.11 has succeeded on **[3 of 5 flights across five maps](#five-map-pilot)**.
 
 AeroDive connects [PyRUA-Skydive](https://github.com/DAGroup-PKU/PyRUA-Lean/tree/Skydive) to the [TravelUAV](https://github.com/buaa-colalab/TravelUAV) simulator. Given a written instruction and five camera views, Skydive chooses a route, identifies the target, requests descent and decides when to stop. The adapter executes each move in AirSim and records the flight for scoring and replay.
 
-[Getting started](docs/getting-started.md) · [V3.11 results](#five-map-pilot) · [How it works](#closed-loop-experiment-design) · [Dataset](#full-evaluation-set)
+[Getting started](docs/getting-started.md) · [Five-map pilot](#five-map-pilot) · [Unseen progress](#unseen-progress) · [How it works](#closed-loop-experiment-design) · [Dataset](#full-evaluation-set)
+
+**Manuscript** · [English PDF](paper/cvpr/AeroDive.pdf) · [中文 PDF](paper/cvpr/AeroDive-zh.pdf) · [LaTeX source](paper/cvpr/AeroDive-CVPR-source.zip) · [Flight scores](paper/cvpr/v311-results.csv)
 
 <p align="center">
   <img src="docs/images/which-palm-tree.webp" width="680" alt="A cat pilot hears “Turn left at the palm tree.” The island is covered in palms. “Which one?”">
@@ -31,6 +36,18 @@ Success requires an explicit stop within 20 m of the object. OSR counts success 
 | Carla_Town07 | seen | Blue car | Success | 5.41 m |
 
 All four requested descents reached a stable hover. The ModularPark flight illustrates why hovering safely and identifying the right object need separate checks. Multiple red cars matched the neighborhood description. The final position was 48° off the bearing in the instruction, measured from the launch point.
+
+## Unseen progress
+
+We paused V3.11 after **19 of 1,587** unseen episodes. All 19 were on TropicalIsland, and 14 had appeared in an earlier monocular experiment. Skydive succeeded on **11/19 (57.89%)**, with 68.42% sampled oracle success and 50.21% SPL. These numbers describe the completed island flights only.
+
+Four of the eight failed flights passed within 5 m of the target horizontally without requesting descent. On the same recorded paths, stopping automatically at the first verified hover would also have succeeded 11 times. Skydive declined two out-of-range stops, but neither flight ultimately succeeded.
+
+To reproduce the main tables from the [published flight scores](paper/cvpr/v311-results.csv) with Python 3.10 or later, run the following command offline.
+
+```bash
+python -B paper/cvpr/audit_v311.py --csv
+```
 
 ## Run V3.11
 

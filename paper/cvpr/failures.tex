@@ -1,0 +1,32 @@
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,every node/.style={font=\figtype,inner sep=0pt,text=Navy}]
+\node at (16,22){\includegraphics[width=32mm]{u13-near.png}};
+\node at (51,22){\includegraphics[width=32mm]{u19-last.png}};
+\node at (86,22){\downview{m02-last}{32}};
+\node at (16,41){\bfseries\bi{(a) U13\enspace Overflight}{(a) U13\enspace 飞越目标}};
+\node at (51,41){\bfseries\bi{(b) U19\enspace Stall}{(b) U19\enspace 下降卡滞}};
+\node at (86,41){\bfseries\bi{(c) M2\enspace False stop}{(c) M2\enspace 范围外误停}};
+\node at (16,2.8){$\rho=3.05$\,m};
+\node at (51,2.8){$D=4.13$\,m};
+\node at (86,2.8){$D=237.77$\,m};
+\node[anchor=west] at (107,41){\bfseries\bi{(d) U19\enspace Object distance (m)}{(d) U19\enspace 到标注目标的距离（m）}};
+\begin{scope}[shift={(114,7)},x=5.15mm,y=.72mm]
+\fill[Sea!7] (0,0) rectangle (11,20);
+\foreach \v in {0,20,40}{
+ \draw[Grid] (0,\v)--(11,\v);
+ \node[anchor=east] at (-.35,\v){\v};
+}
+\draw[Sea,densely dashed] (0,20)--(11,20);
+\draw[Azure,line width=.85pt] plot[mark=*,mark size=1pt] coordinates
+{(0,38.88)(1,23.59)(2,22.43)(3,20.25)(4,19.18)(5,19.42)(6,20.21)(7,15.68)(8,11.35)(9,8.21)(10,6.77)(11,4.13)};
+\foreach \x/\y in {1/23.59,11/4.13}{\fill[Ochre] (\x,\y) circle (1.5pt);}
+\node[anchor=west,text=Ochre] at (1.45,30.3){\bi{Hover, search resumes}{悬停后继续搜索}};
+\node[anchor=west,text=Ochre] at (1.2,6.7){\bi{Stall before check}{核验前卡滞}};
+\draw[Ochre,->,>=Latex] (6.5,5.6)--(10.5,4.2);
+\foreach \x/\v in {0/41,2/43,4/45,6/47,8/49,10/51}{\node at (\x,-5){\v};}
+\node[anchor=east] at (11,36.6){\bi{After decision}{决策执行后}};
+\end{scope}
+\end{tikzpicture}
+\caption{\bi{\textbf{Three distinct failures in V3.11.} (a) Foliage dominates the downward view near the closest horizontal decision. (b) The terminal frame shows the elephant, but the controller did not return a verified hover. (c) A red car occupies the edge of the image in ModularPark. The annotated car is far away. (d) U19 ends its first approach outside the sphere at step 42. After repositioning, the aircraft is already in range at the second request. Shading marks $D\le20$\,m at decision boundaries.}{\textbf{V3.11 中三种不同的失败。}(a) 水平距离最近的决策附近，下视画面主要是树冠。(b) 末帧可见大象，但控制器未返回达标悬停。(c) ModularPark 画面边缘有红车，标注车辆仍在远处。(d) U19 在第 42 步结束首次接近，仍在范围外。重新定位后，第二次请求时已经进入范围。阴影表示决策边界处 $D\le20$\,m 的区域。}}\label{fig:failure}
+\end{figure*}

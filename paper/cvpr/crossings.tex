@@ -1,0 +1,29 @@
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=10.5mm,y=1mm,every node/.style={font=\figtype,text=Navy,inner sep=1.3pt}]
+\fill[Sea!6] (0,0) rectangle (6,20);
+\foreach \yy in {0,10,20,30}{
+ \draw[Grid] (0,\yy)--(6,\yy);
+ \node[anchor=east] at (-.045,\yy){\yy};
+}
+\draw[Grid] (0,0)--(0,35);
+\foreach \xx in {0,...,6}{\node[anchor=north] at (\xx,-.6){\xx};}
+\node[rotate=90] at (-.86,17.5){\bi{Object distance}{目标距离} $D$ (m)};
+\node at (3,-7){\bi{Completed descent segments}{已完成的下降段数}};
+\draw[dashed,Navy!75,line width=.55pt] (0,20)--(6,20);
+\node[anchor=south east,text=Sea] at (6.05,20.15){\bi{Scoring radius}{计分半径}};
+\draw[Sea,line width=.9pt] plot[mark=*,mark size=1.15pt] coordinates {(0,15.26331) (1,11.69730)(2,8.39047)(3,4.46242)};
+\draw[Azure,line width=.9pt] plot[mark=square*,mark size=1.05pt] coordinates {(0,33.64720)(1,28.76073)(2,24.08101)(3,19.16930)(4,14.32544)(5,9.60998)(6,5.14650)};
+\draw[Ochre,line width=.9pt] plot[mark=triangle*,mark size=1.5pt] coordinates {(0,23.93400)(1,19.56790)(2,15.26522)(3,10.90755)(4,6.41576)};
+\foreach \xx/\yy/\col in {0/15.26331/Sea,3/19.16930/Azure,1/19.5679/Ochre}{
+ \draw[\col,fill=white,line width=.85pt] (\xx,\yy) circle[radius=1.04mm];
+}
+\foreach \xx/\yy/\col in {3/4.46242/Sea,6/5.1465/Azure,4/6.41576/Ochre}{
+ \fill[\col] (\xx,\yy) circle[radius=1.04mm];
+}
+\node[anchor=west,text=Azure] at (1.08,31.5){\bfseries\bi{Tent B}{帐篷 B}};
+\node[anchor=west,text=Ochre] at (.17,25.85){\bfseries\bi{Camo}{迷彩帐篷}};
+\node[anchor=west,text=Sea] at (.03,7.8){\bfseries\bi{Tent A}{帐篷 A}};
+\end{tikzpicture}
+\caption{\bi{\textbf{Entering range precedes hover.} Each V3.4 line starts at the descent request. Open circles mark the first boundary at or within 20\,m and filled circles mark verified hovers. Intermediate points are segment endpoints. The final point includes braking.}{\textbf{进入计分范围与悬停达标的时间差。}V3.4 的各条曲线从发起下降请求时开始。空心圆表示首次满足 20\,m 距离条件的分段边界，实心圆表示达标悬停。中间各点取分段终点，最后一点包含制动。}}\label{fig:cross}
+\end{figure}

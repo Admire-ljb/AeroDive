@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{\bi{\textbf{Stopping on recorded V3.11 paths.} We truncate at the first specified event, or keep a failure if it never occurs. Out counts stops beyond 20\,m. SPL uses distance flown up to the cut. M denotes the five maps and U the island prefix.}{\textbf{在 V3.11 实际航迹上重算停止得分。}在首次出现指定事件时截断，事件缺失计失败。误停指范围外停止。SPL 用截至该点的航程计算。M 为五地图组，U 为岛屿前 19 条。}}\label{tab:stop}
+\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+&\multicolumn{3}{c}{M ($n=5$)}&\multicolumn{3}{c}{U ($n=19$)}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+\bi{Stop at}{停止时机} & $S$ & \bi{Out}{误停} & SPL & $S$ & \bi{Out}{误停} & SPL \\
+\midrule
+\bi{First request}{首次请求前} &0&4&0.00&1&12&5.23\\
+\bi{First verified hover}{首次达标悬停}&3&1&49.37&11&2&50.21\\
+\bi{Logged decision}{实际策略}&3&1&49.37&11&0&50.21\\
+\bottomrule
+\end{tabular*}
+\end{table}

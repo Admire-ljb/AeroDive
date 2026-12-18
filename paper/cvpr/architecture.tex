@@ -1,0 +1,34 @@
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,>=Latex,
+ every node/.style={font=\figtype,inner sep=1.1pt,text=Navy},
+ block/.style={align=center,fill=Sea!6,draw=Sea,minimum height=15mm,minimum width=32mm,rounded corners=1.1mm,line width=.6pt},
+ arr/.style={->,draw=Navy,line width=.7pt},
+ tag/.style={fill=white,align=center}]
+\fill[Sea!4] (0,4) rectangle (59,43);
+\fill[Azure!5] (60,4) rectangle (121,43);
+\fill[Sea!4] (122,4) rectangle (174,43);
+\node[anchor=west,text=Sea] at (1.5,39){\bfseries\bi{1\quad Select a descent site}{1\quad 模型选择下降位置}};
+\node[anchor=west,text=Azure] at (61.5,39){\bfseries\bi{2\quad Regulate vertical clearance}{2\quad 控制器调节垂直净空}};
+\node[anchor=west,text=Sea] at (123.5,39){\bfseries\bi{3\quad Reassess identity}{3\quad 模型复核目标身份}};
+\node[align=center] at (13,24){\bi{Instruction\\Five views\\Position history}{语言指令\\五视角图像\\位置历史}};
+\node[block,minimum width=25mm] (align) at (42,24){\textbf{\bi{Align}{对准}}\\\bi{Look down\\Track in flight}{先看下视图\\跨视角跟踪}};
+\node[block,minimum width=21mm,fill=Azure!6,draw=Azure] (dep) at (77,24) {\textbf{\bi{Measure}{测量}}\\\bi{Project rays\\Estimate $H$}{射线投影\\估计 $H$}};
+\node[block,minimum width=21mm,fill=Azure!6,draw=Azure] (fly) at (106,24) {\textbf{\bi{Execute}{执行}}\\\bi{Descend\\Brake}{分段下降\\制动悬停}};
+\node[block,minimum width=25mm] (check) at (139,24){\textbf{\bi{Confirm}{确认}}\\\bi{Fresh views\\Hover state}{新画面\\悬停状态}};
+\node[align=center,text=Sea] (stop) at (164,24) {\bfseries STOP};
+\draw[arr] (24.5,24)--(align);
+\draw[arr] (align)--(dep) node[midway,above=1.3mm,font=\sffamily\scriptsize]{\bi{Dive}{下降}};
+\draw[arr] (dep)--(fly);
+\draw[arr] (fly)--(check);
+\draw[arr] (check)--(stop);
+\draw[arr,Azure] (fly.south)--(106,10)-|(dep.south);
+\node[fill=Azure!5,text=Azure] at (91,10){\bi{Remeasure}{重新测深}};
+\draw[arr,Sea] (42,16.5)--(42,10)--(13,10)--(13,16.3);
+\node[fill=Sea!4,text=Sea] at (27,10){\bi{Move}{继续飞行}};
+\draw[arr,Ochre] (132,16.5)--(132,0)-|(4,17);
+\node[tag,text=Ochre] at (77,0){\bi{Resume search after a recoverable interruption or a rejected match}{可恢复的中断或目标不符时继续搜索}};
+\node[align=center] at (153,10){\bi{Only after a fresh\\verified hover}{仅在悬停达标后\\的下一步开放}};
+\end{tikzpicture}
+\caption{\bi{\textbf{AeroDive separates semantic and geometric decisions.} A single vision-language policy controls both green stages. An explicit request starts the descent maneuver. Motion invalidates the previous hover, and the next stop requires a new check. The simulator scores the episode after the loop closes.}{\textbf{AeroDive 将语义判断与几何控制分开。}同一个视觉语言模型负责两侧绿色区域。模型发出明确请求后，控制器开始分段下降。移动后原悬停结果失效，下一次停止须重新验证。仿真器在交互结束后计分。}}\label{fig:arch}
+\end{figure*}

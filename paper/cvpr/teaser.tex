@@ -1,0 +1,27 @@
+% Camera strips are the original 5x256 RGB tiles in simulator order.
+% At presentation time only, expose the full fifth tile using a clipping path.
+\newcommand{\downview}[2]{%
+  \begin{tikzpicture}[baseline=0pt]
+    \path[use as bounding box] (0,0) rectangle (#2mm,#2mm);
+    \clip (0,0) rectangle (#2mm,#2mm);
+    \node[inner sep=0,anchor=south east] at (#2mm,0) {\includegraphics[height=#2mm]{#1.jpg}};
+  \end{tikzpicture}%
+}
+\begin{strip}
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,every node/.style={font=\figtype,text=Navy,inner sep=0pt},>=Latex]
+\foreach \xx/\filename/\dd/\hh in {15/000000/23.93/21.34,51/000005/19.57/16.91,87/000010/15.27/12.71,123/000015/10.91/8.39,159/000021/6.42/3.95}{
+  \node at (\xx,18) {\downview{03-\filename}{30}};
+  \node at (\xx,0) {$H=\hh$\,m};
+  \node at (\xx,-3.9) {$D=\dd$\,m};
+}
+\foreach \xx in {31,67,103,139}{\draw[->,line width=.7pt,Sea] (\xx,18)--++(4,0);}
+\draw[Sea,line width=.7pt] (0,34)--(30,34) (144,34)--(174,34);
+\draw[Azure,line width=.7pt] (36,34)--(138,34);
+\node[text=Sea] at (15,37.1){\bfseries\bi{Request descent}{模型请求下降}};
+\node[text=Azure] at (87,37.1){\bfseries\bi{Onboard depth feedback between segments}{控制器逐段测深，模型无需再次决策}};
+\node[text=Sea] at (159,37.1){\bfseries\bi{Recheck and stop}{悬停复核与停止}};
+\end{tikzpicture}
+\captionsetup{hypcap=false}
+\captionof{figure}{\bi{\textbf{One descent request, two visual decisions.} In the V3.4 pilot, a camouflaged tent lies almost directly below the launch point. After one segment, the drone is within the 20\,m scoring radius. The controller continues until the aircraft settles, then returns a new view to the policy. It measures surface clearance $H$ throughout. The distance $D$ to the annotated object is available only for retrospective analysis. The middle frames are recorded for visualization.}{\textbf{一次下降请求，两次视觉决策。}在 V3.4 预实验中，迷彩帐篷几乎位于起点正下方。第一段结束后无人机已进入 20\,m 计分范围。控制器继续下降，待机体悬停稳定后才向模型返回新画面。控制器测量的是表面净空 $H$，距标注物体的距离 $D$ 仅在飞行后计算。中间三帧取自飞行记录，模型无须在这些时刻决策。}}\label{fig:teaser}
+\end{strip}

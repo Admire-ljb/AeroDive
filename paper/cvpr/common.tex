@@ -1,0 +1,45 @@
+\usepackage[pagenumbers]{cvpr}
+\ifCN
+  \usepackage{xeCJK}
+  \setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf,ItalicFont=FandolKai-Regular.otf]
+  \setCJKsansfont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]
+  \setCJKmonofont{FandolFang-Regular.otf}
+  \setmainfont{texgyretermes-regular.otf}[BoldFont=texgyretermes-bold.otf,ItalicFont=texgyretermes-italic.otf,BoldItalicFont=texgyretermes-bolditalic.otf]
+  \setsansfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf,Scale=.93]
+  \renewcommand{\abstractname}{摘要}
+  \renewcommand{\figurename}{图}
+  \renewcommand{\tablename}{表}
+  \renewcommand{\refname}{参考文献}
+  \patchcmd{\abstract}{Abstract}{摘要}{}{}
+  \linespread{1.12}
+\else
+  \usepackage[T1]{fontenc}
+\fi
+\usepackage{microtype}
+\usepackage{cuted}
+\usepackage{balance}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning,plotmarks,shapes.geometric}
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\definecolor{Sea}{HTML}{00776E}
+\definecolor{Ochre}{HTML}{B54B18}
+\definecolor{Navy}{HTML}{173653}
+\definecolor{Grid}{HTML}{CFDBDE}
+\definecolor{Azure}{HTML}{2F609C}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+\def\confName{CVPR}
+\def\confYear{2027}
+\newcommand{\bi}[2]{\ifCN#2\else#1\fi}
+\newcommand{\figtype}{\sffamily\fontsize{8}{9.3}\selectfont}
+\newcommand{\action}[1]{\textsc{#1}}
+\newcommand{\norm}[1]{\lVert#1\rVert_2}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\figref}[1]{\bi{Fig.}{图}~\ref{#1}}
+\newcommand{\tabref}[1]{\bi{Tab.}{表}~\ref{#1}}
+\newcommand{\secref}[1]{\bi{Sec.}{第}~\ref{#1}\ifCN 节\fi}
+\newcommand{\ok}[1]{\textbf{\textcolor{Sea}{#1}}}
+\newcommand{\tinytitle}[1]{{\figtype\bfseries\color{Navy}#1}}
+\hfuzz=.3pt
+\vfuzz=.3pt
+\setlength{\emergencystretch}{1.1em}
+\hypersetup{pdfauthor={Anonymous},pdftitle={\bi{AeroDive: Decoupling Descent from Stopping in Zero-Shot Aerial Vision-Language Navigation}{AeroDive：零样本无人机视觉语言导航中的下降与停止决策解耦}}}

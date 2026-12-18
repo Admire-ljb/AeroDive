@@ -1,0 +1,210 @@
+\begin{abstract}
+A drone can fly directly over its goal and still be too high to stop. We study two decisions in aerial object search. Where should the drone descend, and when should it declare success? In AeroDive, a zero-shot vision-language policy selects a site, a depth controller descends toward a stable hover, and the policy can inspect the scene again before stopping. A bound on lateral drift lets us distinguish missed opportunities from failed approaches. On five repeatedly used TravelUAV tasks across five maps, AeroDive succeeds on three. In a separate, paused evaluation it succeeds on 11 of the first 19 tasks, all on one island with substantial prior task reuse. On these recorded paths, stopping at the first descent request would succeed once. Stopping at the first verified hover would succeed 11 times. The policy declines two out-of-range hovers without recovering either task. Four of eight failures pass within 5\,m horizontally without requesting descent. These flights expose missed descent opportunities and show no success gain from reinspection.
+\end{abstract}
+
+\input{architecture}
+\section{Introduction}
+
+Where should an aerial agent stop when asked to find an object? In \figref{fig:teaser}, the aircraft starts just 0.92\,m from a tent in the horizontal plane. It is also 23.92\,m above the tent. A policy that immediately reports success fails the 20\,m distance test in TravelUAV~\cite{travel}. Flying forward along the initial bearing would soon carry the vehicle past the tent. The useful action here is to look down and approach vertically.
+
+This example exposes a tension between the evidence needed to \emph{approach} and the evidence needed to \emph{stop}. A small patch in a clearing, together with the shape of the surrounding terrain, may justify a closer look. The same patch may be insufficient to distinguish a tent from a rock. At lower altitude the object occupies more pixels, but its surroundings can leave the field of view. The agent must decide to change viewpoint before it knows whether the new view will confirm its hypothesis.
+
+A second difficulty concerns control. The model may recognize the tent yet have little information about the distance to the surface below it. A depth sensor can measure this clearance at every segment of a maneuver. It cannot establish which object the instruction refers to. Even a precise measurement above the tent roof differs from the height above the point used to score the task.
+
+We design AeroDive around these two observations. One model decision requests an approach at the current horizontal position. During the approach, a feedback controller can execute several segments without asking the model to estimate their lengths. A successful hover makes a stop available for the next decision only. The policy then sees a new set of images and can continue searching if the candidate is unconvincing. A plausible match at altitude can fail this second inspection.
+
+These decisions can be evaluated separately. Suppose we end each recorded flight at the first request to descend, or instead at the first verified hover. The change in score measures what happens along that part of the path. Comparing the second cut with the actual stop reveals what the subsequent choice contributes. We also replay matched approaches in simulation to examine how vertical travel changes endpoint distance.
+
+We contribute a descent action with an explicit return condition, a geometric bound for tracing failures back to a decision, and a flight-level analysis of these alternatives. The distinction matters in practice. On the island, two flights reached the scoring region without a successful stop. One flew straight past the goal. In the other, the controller terminated before it could offer a new stop decision.
+
+\section{Related work}
+
+\paragraph{Aerial instruction following.}
+AerialVLN studies language-guided flight in outdoor environments~\cite{aerialvln}. TravelUAV adds object-oriented tasks and varying degrees of assistance, including stage guidance derived from a reference trajectory at level L1~\cite{travel}. AeroVLA+ incorporates a landing signal into learned continuous actions and uses two views with approximate directional guidance~\cite{aerovla}. AeroPilot composes reusable skills and evaluates a forward-facing configuration on the TravelUAV seen split~\cite{aeropilot}. The observation interface matters at the end of a flight. An object that disappears below the forward camera can remain visible in the downward camera. From launch, AeroDive uses both views alongside left, right and rear images. It receives no route-dependent stage hints.
+
+\paragraph{Grounding a stop.}
+SimpleUAV estimates distance to a localized candidate to inform stopping under L1 guidance~\cite{simple}. STEMFly draws on past successful observations to verify stopping decisions~\cite{stemfly}. MAP-VP localizes the referred object relative to landmarks after navigation on CityNav~\cite{mapvp}. We study a different source of evidence available during flight. The aircraft changes altitude over a candidate and observes it again after settling. Clearance determines when this second decision is available. The target description and visual context determine whether the policy should take it.
+
+\paragraph{Language and feedback control.}
+Temporally extended actions provide a way to separate the selection of a behavior from its execution~\cite{options}. SayCan combines language preferences with skill feasibility~\cite{saycan}, and VLFM uses separate geometric and semantic representations for frontier exploration~\cite{vlfm}. Visual servoing provides a general framework for adjusting motion from repeated visual measurements~\cite{servo}. During a descent, AeroDive uses repeated depth measurements to set the vertical command. A fixed horizontal reference preserves the location selected by the policy. This restriction also makes errors in selecting that location measurable.
+
+\section{AeroDive}
+\label{sec:method}
+\subsection{When can a vertical approach work?}
+
+Let $g$ be the object position, $p_t$ the aircraft position, $\rho_t$ their horizontal distance and $z_t$ the signed height of the aircraft above the object. The success region is a sphere of radius $R=20$\,m. At a given $\rho_t\le R$, the available vertical margin follows from
+\begin{equation}
+ D_t^2=\rho_t^2+z_t^2,\qquad
+ D_t\le R\ \Longleftrightarrow\ |z_t|\le\sqrt{R^2-\rho_t^2}.
+ \label{eq:sphere}
+\end{equation}
+An approach starting closer to the horizontal center can therefore tolerate a larger vertical error. Neither $g$ nor any of these errors is available to the policy or the controller.
+
+Suppose the policy requests descent at time $a$ and the controller returns a verified hover at $b$. We constrain the net horizontal displacement to at most $d=1.5$\,m. The reverse triangle inequality gives
+\begin{equation}
+ D_b^2\ \ge\ \big[\max(0,\rho_a-d)\big]^2+z_b^2.
+ \label{eq:bound}
+\end{equation}
+A request with $\rho_a>R+d$ cannot yield a successful stop at that hover, regardless of the descent length. Inside this radius an approach can still fail. For instance, a tree canopy can end the descent well above the target. We use the radius only to analyze decisions after flight. It motivates centering a candidate in the downward view before requesting descent.
+
+\subsection{Choosing the site}
+
+We describe V3.11, the latest configuration evaluated here. The earlier flight in \figref{fig:teaser} and the replay study illustrate components shared across versions.
+
+\paragraph{Observations.}
+At each policy decision the agent receives the instruction, including a rounded initial bearing, and five $256\times256$ RGB views. We resize each view to $224^2$ then $352^2$ pixels and arrange front, left and right above rear and down on a $1280\times720$ canvas. WebRTC streams the mosaic at 15\,Hz. Motion feedback consists of positions at image observations in the launch frame, the normalized displacement between the last two observations and current attitude relative to launch. A text field reports the stage and execution status. The initial stage describes takeoff but imposes no motion. The model receives neither raw depth nor a numerical clearance.
+
+\paragraph{Search and alignment.}
+We prompt the model to inspect the downward image before following the bearing. During search it should associate the candidate with nearby landmarks and use a lateral move to obtain parallax if the match is ambiguous. When a candidate leaves the forward view, the prompt directs attention to rear and downward views and to positions of earlier sightings. These are instructions to the model. No object detector or external tracker resolves candidate identity.
+
+Before committing to descent, the prompt asks for a match to the object's support, orientation and landmark relations where specified, along with a clear vertical path. For a move, the model supplies a direction and length for its intended displacement along with seven offsets $u_{t,i}$ in axes pointing forward at launch, right at launch and down. Let $\psi_0$ be the launch yaw. All seven waypoints share one origin,
+\begin{equation}
+ w_{t,i}=p_t+R_z(\psi_0)u_{t,i},\qquad i=1,\ldots,7.
+ \label{eq:actions}
+\end{equation}
+For level cruise or lateral moves of at least 2\,m, the controller can apply a small vertical correction to hold the selected launch-relative height. The hold releases if the error exceeds 1.5\,m. Excessive tilt or speed triggers braking. Recovery ends the flight if horizontal drift exceeds 5\,m. We retain both proposed and executed motions for analysis.
+
+The simulator receives the entire adjusted path. The next observation is typically made near the fifth point, with the final two providing lookahead. If the model requests \action{Dive}, the controller replaces the proposed path with the maneuver below. A stop request can never start a descent.
+
+\subsection{Regulating clearance over the chosen site}
+
+\paragraph{Projecting depth along gravity.}
+A tilted camera's center ray can miss the surface directly beneath the aircraft. Let $r^\top=(r_x,r_y,r_z)$ be the third row of its rotation into north-east-down coordinates. The vertical ray projects to the nearest pixel to $(c,c)+f(r_y,r_z)/r_x$, with $c=127.5$ and $f=128$ pixels. For a pixel $(u_i,v_i)$ and radial depth $s_i$, we compute
+\begin{equation}
+ q_i=\left(1,\frac{u_i-c}{f},\frac{v_i-c}{f}\right)^\top,\quad
+ h_i=s_i\,\frac{r^\top q_i}{\norm{q_i}}.
+\end{equation}
+A $13\times13$ window $W$ about the projection provides a near-surface estimate. To retain thin structures that cover only a few central pixels, we also inspect its inner $3\times3$ patch $C$,
+\begin{equation}
+ H=\min\left\{Q_{.05}\big(\{h_i\}_{i\in W_{\rm valid}}\big),\
+                   \min_{i\in C}h_i\right\}.
+ \label{eq:depth}
+\end{equation}
+A reading requires $r_x\ge0.8$ and camera-to-body separation at most 0.75\,m. At least 90\% of the window and every pixel in $C$ must have finite depth in $(0,200]$\,m. The estimate $H$ describes the first visible surfaces below the aircraft. Its offset from $z$ depends on local geometry.
+
+\paragraph{One request, several measurements.}
+The controller stores the request coordinates $(x_a,y_a)$. For a clearance $H>4.9$\,m, it divides the distance to a nominal 4\,m hover into equal segments of at most 5\,m. It executes one segment and recomputes the division from new depth. With $Z$ the current world coordinate increasing downward, the nominal drop and waypoints in metres are
+\begin{align}
+ \delta &= (H-4)/\lceil(H-4)/5\rceil, \label{eq:drop}\\
+ w_i &= (x_a,y_a,Z+i\delta/5),\qquad i=1,\ldots,7 .
+\end{align}
+This division avoids scheduling a short final correction when the remaining distance is just above a multiple of 5\,m. The fifth point specifies the requested drop. The controller follows vertical crossings with lookahead $\min(3,3\delta/5)$\,m.
+
+For measured downward progress $\Delta Z$, a locally unchanged surface should yield $H'\simeq H-\Delta Z$. We interrupt the maneuver if the absolute discrepancy exceeds 2.5\,m, progress is below 0.2\,m, clearance falls below 3\,m, drift exceeds $d$, or depth is invalid. Collision ends the episode. Each request can consume at most 40 flight segments.
+
+\paragraph{Detecting a stall.}
+Earlier versions flagged a 3D displacement below 0.10\,m from the first to the last of 20 polls. The duration of such a window varies with simulator load. V3.11 tracks the last 0.10\,m advance in the downward coordinate and terminates the flight after 2\,s of simulated time without that progress. A repeated timestamp cannot advance this timer. A separate 5\,s wall-clock timeout limits each segment. The stall test precedes the hover check. A low terminal speed alone therefore cannot certify a hover.
+\subsection{Returning control and permitting a stop}
+
+At $H\le4.9$\,m or the segment limit the controller checks for a stable hover. If braking is needed, it requires three consecutive speed measurements below 0.25\,m/s within two seconds and rechecks speed after pausing. A settled vehicle still above 5\,m may resume descent within the same request if depth remains consistent and budget remains. A verified hover requires settlement, $3\le H\le5$\,m, drift at most $d$ and final speed below 0.3\,m/s.
+
+The policy receives the latest five views and the outcome of the maneuver (\figref{fig:arch}). A verified hover enables \action{Stop} for this decision alone. Moving to inspect another object invalidates that permission. An interrupted descent returns the policy to search if the episode can continue. A premature stop leads to one stationary reconsideration if budget permits. A second consecutive premature stop ends in failure. Verification concerns the aircraft state. Only the policy judges whether the object matches the instruction.
+
+\subsection{Attributing a missed stop}
+\label{sec:events}
+
+We define four events per episode. $E$ denotes reaching any pre-action state with $\rho\le R+d$. $A$ denotes a descent request that starts the controller at such a state. $\mathcal H$ denotes obtaining a verified hover from such a request. $S$ denotes an accepted stop within the scoring sphere. We consider every request, so a subsequent successful approach still counts after an earlier interruption. The stop rule and Eq.~\eqref{eq:bound} imply
+\begin{equation}
+ S\subseteq\mathcal H\subseteq A\subseteq E .
+ \label{eq:events}
+\end{equation}
+For nonzero conditioning probabilities this yields
+\begin{equation}
+ P(S)=P(E)\,P(A\mid E)\,P(\mathcal H\mid A)\,P(S\mid\mathcal H).
+\end{equation}
+The factors distinguish reaching the vicinity, acting there, executing a hover, and converting it to success. They require no independence assumption. The last factor includes both geometric error and the policy's choice. A correct refusal over the wrong object can reduce it.
+
+\input{benchmark}
+\section{Experiments}
+\subsection{Protocol}
+
+\paragraph{Environment and access.}
+We evaluate on the AirSim-based TravelUAV simulator~\cite{airsim,travel}. The Skydive policy connects through PyRUA~\cite{skydive,pyrua}. The simulator pauses during inference. Repeated video frames while paused carry no additional motion. At launch we discard the first camera batch and require fresh timestamps shared by the body and all RGB and depth views. Extrinsics must agree within 0.10\,m and $1^\circ$. This check matters when the first useful action may be a descent. Episodes allow up to 200 policy decisions and 200 path executions, counting each descent segment separately.
+
+We use \emph{zero-shot} to mean no parameter updates on TravelUAV and no flight demonstrations in context. The evaluator uses annotations for initialization and scoring. The agent has no access to the reference route, object coordinates or reward. Prompt design and controller settings were informed by the development flights.
+
+\paragraph{Two evaluation cohorts.}
+The public indices give 3,005 unique tasks, including 1,418 seen and 1,587 unseen~\cite{metric}. We report two disjoint groups in \tabref{tab:benchmark}. M reuses the same five IDs, three seen and two unseen, one per map. Each row is a single run of each task under that version. U is the ordered prefix of the paused V3.11 unseen run. All 19 completed flights are on TropicalIsland, covering 19 of 629 unseen-object tasks and zero of 958 unseen-scene tasks in that run. We exclude the interrupted twentieth flight. We do not pool the two groups.
+
+The 19 IDs in U refer to 16 distinct goal coordinates. The first 14 IDs appeared in a previous monocular trial. The first two were also in a five-task V3.4 island pilot. We report the sensitivity to removing these overlaps. This prefix covers 1.20\% of the unseen queue and cannot estimate performance on unseen maps.
+
+\paragraph{Metrics.}
+Following the explicit-stop convention~\cite{eval}, SR averages $S$. We distinguish terminal object distance $D_T$ from navigation error $\mathrm{NE}=\norm{p_T-b_{\rm ref}}$ to the reference endpoint $b_{\rm ref}$. Planned oracle success (OSR$_p$) credits success or any planned waypoint strictly within 20\,m of $g$, including unused lookahead. Sampled oracle success (OSR$_s$) substitutes recorded positions. For path length $L$ and reference length $L_{\rm ref}$, let $\ell=\max(L_{\rm ref}-R,0)$. The scorer uses $\mathrm{SPL}=\ind_S\,\ell/\max(\ell,L,10^{-12})$~\cite{metric}. We report rates and SPL as percentages and NE in metres.
+
+\subsection{What changed across five maps?}
+
+\paragraph{System comparisons.}
+V3.5 changed obstacle and identity prompts. V3.6 added guidance on height and repeat searches. V3.8 introduced level flight control and V3.9 revised high-altitude recognition and recovery. V3.10 corrected the raw BGR channel order before streaming. Across 25 paired camera checks, the converted arrays matched decoded PNGs pixel for pixel. V3.11 revised the stall test and the instructions for distinguishing objects of the same color. The prompts, controller and sampled routes vary together. Each success changes SR by 20 percentage points on M.
+
+V3.9, V3.10 and V3.11 each reach the necessary horizontal region on three tasks. Respectively two, one and three tasks then yield a verified hover from that region. In V3.11 the drone stops successfully on ModernCityMap, Town04 and Town07. It fails during recovery in NewYorkCity. In ModularPark it stops over a red car, 237.77\,m from the annotated car. An accurate descent can preserve a large site selection error.
+
+\input{stopping}
+\subsection{Does a new decision improve the score?}
+
+\paragraph{Two cuts on the same path.}
+For each V3.11 flight we score an immediate stop at the position where the controller first starts, waiving the hover requirement. Separately we stop at the first verified hover. If an event is absent, that flight earns zero. We recompute SPL on the corresponding path prefix and compare with the actual outcome (\tabref{tab:stop}). This test keeps the history up to each cut fixed. A policy trained or prompted to stop earlier could choose different sites.
+
+\paragraph{Where the score changes.}
+On U, 13 flights start the controller, making 15 requests. Fourteen requests begin within 21.5\,m horizontally. Thirteen requests produce verified hovers across 13 flights. At the first request only one flight would succeed. At the first verified hover 11 would succeed, including one flight that needed a second request. The model accepts all 11 in-range hovers and continues after both out-of-range hovers, at 246.34 and 23.59\,m. Neither flight subsequently succeeds. On M, the policy accepts all four hovers, including the car error. Across both cohorts the logged policy and automatic hover stop have identical SR and SPL. The two refusals change how failures end.
+
+\paragraph{Would a single depth reading suffice?}
+At each request we also calculate an ideal vertical translation of $H_a-4$ metres if $H_a>4.9$ and zero otherwise, holding horizontal position fixed. For the 13 verified hovers on U and four on M this prediction and the recorded hover agree on membership in the scoring sphere in every case. Conditioning on completion hides interruptions. On U7 the initial clearance of 60.64\,m predicts a final distance of 14.06\,m. The controller detects a surface change after descending 19.00\,m and returns at 48.91\,m. A new request succeeds. The ideal calculation assumes perfect motion and cannot establish whether a single command would have been safe.
+
+\input{failures}
+\input{misses}
+\subsection{Where do the eight island failures arise?}
+
+\paragraph{A decision-level account.}
+Across 1,585 decisions and 8,290 recorded poses in U, the counts in Eq.~\eqref{eq:events} are $19\to16\to12\to12\to11$, starting with all flights. Three never reach the necessary region at a decision. Four reach it without requesting descent. One reaches a verified hover from that region but fails to stop successfully. A later request can fail even if a flight has already satisfied $\mathcal H$.
+
+\paragraph{Timing relative to overflight.}
+For a closer look at site selection, we use a post hoc threshold of $\rho\le5$\,m with $z>0$. Of 19 flights, 15 meet it at a decision no later than their first descent request, counting the full flight if no request occurs. Nine request descent at that decision or the next and all nine succeed. U16 waits 32 decisions and succeeds. U19 waits seven and fails. The other four never request descent. This diagnostic uses the hidden goal. Flight timing also depends on visibility and terrain.
+
+At their closest horizontal decision, U10, U11, U13 and U18 fly 29.53, 47.14, 19.02 and 30.37\,m above the goal (\tabref{tab:miss}). Of 263 subsequent proposals, 253 repeat the four displacement values from the closest decision in their own flight. The seven-point paths can still differ. In U13 the aircraft comes within 19.22\,m in 3D, continues to 520.95\,m and exhausts its budget. Foliage fills the view (\figref{fig:failure}a). Proximity alone gives no evidence that the object was visible.
+
+\paragraph{A second chance lost to control.}
+U13 and U19 account for the gap between sampled oracle success and SR. At the first request in U19 the aircraft is 19.11\,m away horizontally and 33.85\,m above the object. It descends 47.67\,m and hovers 13.82\,m below the annotation. At the final lateral offset of 19.12\,m, Eq.~\eqref{eq:sphere} allows less than 6\,m of vertical error. After declining this stop, it climbs and shifts laterally. At the next request $D$ is already 6.77\,m. It descends 2.66\,m of a commanded 3.13\,m, reaching $D=4.13$\,m with 4.47\,m clearance and speed 0.066\,m/s. The stall timer expires before settlement is verified. The model receives no final stop opportunity (\figref{fig:failure}b,d).
+
+\paragraph{Terminal labels and earlier decisions.}
+Three failures end when braking drift exceeds 5\,m (5.14, 5.02 and 5.04\,m), two exhaust the budget, one loses clearance data, one receives a collision label and one stalls during descent. The collision label has no corresponding contact sample in the saved states. These labels describe how execution ended. The four missed requests cut across several of them.
+
+\subsection{What does extra vertical travel buy?}
+\label{sec:replay}
+\input{crossings}
+\paragraph{Earlier island pilot.}
+The V3.4 pilot contains five repeatedly used tasks, separate from M. Three flights stop successfully, all over tents. In \figref{fig:cross}, tent A is already in range at the request. The camouflaged tent enters range after one segment and tent B after three. Each approach takes three more segments before the policy can stop. The controller has no access to the crossing time. A closer view therefore has a travel cost even when the aircraft is already eligible by distance.
+
+\input{pairing}
+\paragraph{Matched approaches.}
+We replay V3.2 paths with the V3.3 controller. V3.2 aimed for clearance $\max(10,H_0/2,H_0-20)$ metres from an initial $H_0$. We include all three of five flights that stopped, each immediately after its first partial descent. One stop missed the goal. The excluded flights first requested descent 299 and 343\,m away horizontally. Our selection thus favors well-aligned approaches.
+
+We replay the path in simulation up to the request and switch to continuous descent. All three request positions match within the 0.5\,m tolerance. The offsets are 0.047\,m for tent A, 0.167\,m for tent B and below 0.001\,m for the camouflaged tent. We measure distance at hover without calling the policy to decide whether it would stop.
+
+\paragraph{A vertical-only prediction.}
+Let $(\rho_p,z_p)$ describe the partial endpoint. Let $\Delta$ be the additional net downward displacement measured in replay. If only that displacement changed, the new distance would be
+\begin{equation}
+ D^\star=\sqrt{\rho_p^2+(z_p-\Delta)^2}.
+\end{equation}
+Let $\epsilon$ be the 3D separation of the two request positions and $\delta_p,\delta_f$ the net horizontal drifts of the partial and full maneuvers. Translating the partial endpoint down by $\Delta$ cancels the difference in vertical travel. The remaining position difference consists of the initial offset and the difference of the two horizontal displacements. Hence
+\begin{equation}
+ |D_{\rm replay}-D^\star|\le\epsilon+\delta_p+\delta_f.
+ \label{eq:replay}
+\end{equation}
+This check uses measured displacement and tests geometric attribution. It does not predict the descent length from an image.
+
+\paragraph{Endpoint changes.}
+Mean distance falls from 16.24 to 9.34\,m (\tabref{tab:pair}). Vertical travel alone accounts for each replay distance to within 0.11\,m. Only tent B crosses the scoring boundary. At a horizontal offset of 9.08\,m, Eq.~\eqref{eq:sphere} permits 17.82\,m of height. The partial maneuver ends at 18.55\,m, missing this limit by 0.73\,m. An additional 14.02\,m of descent brings the replay endpoint inside the sphere.
+
+\section{Discussion and limitations}
+
+\paragraph{Sensitivity to prior use.}
+On U, removing the two V3.4 pilot IDs leaves 9 successes in 17 flights. Removing all 14 IDs in the earlier monocular trial leaves 2 in 5, with SPL 24.95\%. Ten of 13 green tent tasks succeed, compared with one of four elephant tasks and neither cow task. The median NE is 4.78\,m while the mean is 122.54\,m. Two budget-limited flights end more than 500\,m from their targets. The object mix, repeated locations and long tail make a single aggregate difficult to transfer to other scenes.
+
+\paragraph{What the timer changes.}
+Across 100 descent segments and 8,557 polls in U, the old test evaluated in parallel flags only two segments, both on U19. At decision 42, segment five triggers 17 overlapping windows but the longest pause in progress is 1.821\,s. The segment finishes. At decision 52 the corresponding values are 14 windows and 2.016\,s. Neither segment contains duplicate timestamps. This shows a change in the decision boundary. It yields no additional success in this case.
+
+\paragraph{Limits of inference.}
+The model service does not expose a fixed backend revision in these logs. Raw depth arrays and intermediate braking readings are unavailable, so we use recorded clearance and settlement flags. Paused simulation eliminates motion during model latency. These flights cannot establish performance with sensor delay or real vehicle dynamics. A prospective test on untouched scenes should compare automatic and model-selected stops with the same search prompt, controller and task order, recording both false stops and recoveries after refusal.
+
+\section{Conclusion}
+AeroDive makes the decision to descend observable separately from the decision to stop. On the recorded island paths, waiting for a verified hover raises the number of in-range first stops from one to 11. Reinspection avoids two out-of-range stops without adding a success. Half of the eight failures pass within 5\,m horizontally without descending. The next test should examine whether prompting the agent to look back after passing a candidate recovers these opportunities without increasing descents over distractors.

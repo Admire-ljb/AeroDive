@@ -1,0 +1,14 @@
+\makeatletter\let\inputrows\@@input\makeatother
+\begin{table*}[t]
+\centering
+\caption{\bi{\textbf{TravelUAV development flights and the paused evaluation.} The first seven rows repeat the same five tasks on five maps. U is the first 19 completed tasks on TropicalIsland in the V3.11 unseen queue. Rates and SPL are percentages. $E,A,\mathcal H,S$ count episodes satisfying Eq.~\eqref{eq:events}. The last three columns count all controller requests, verified hovers and accepted stops outside 20\,m, including approaches far from the goal.}{\textbf{TravelUAV 开发对照与暂停时的评测结果。}前七行在同一组五地图任务上重复测试。U 为 V3.11 未见划分队列中按顺序完成的前 19 条，均来自 TropicalIsland。各率与 SPL 以百分数计。$E,A,\mathcal H,S$ 统计满足式~\eqref{eq:events} 的任务数。末三列按次统计全部下降请求、达标悬停和范围外获准停止，包含远离目标的接近。}}\label{tab:benchmark}
+\small
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrrrrrrrr@{}}
+\toprule
+\bi{Version}{版本} & $n$ & \bi{Decisions}{决策数} & SR & OSR$_p$ & OSR$_s$ & NE (m) & SPL & $E$ & $A$ & $\mathcal H$ & $S$ & \bi{Dives}{请求} & \bi{Hovers}{悬停} & \bi{False stops}{误停}\\
+\midrule
+\inputrows benchrows.tex
+\bottomrule
+\end{tabular*}
+\end{table*}
