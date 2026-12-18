@@ -3,103 +3,147 @@
 > We've completely solved zero-shot UAV vision-language navigation.<br>
 > A new era—the AeroDive era—is coming. 👀
 
-😉 So far, V3.11 has succeeded on **[3 of 5 flights across five maps](#five-map-pilot)**.
-
-AeroDive connects [PyRUA-Skydive](https://github.com/DAGroup-PKU/PyRUA-Lean/tree/Skydive) to the [TravelUAV](https://github.com/buaa-colalab/TravelUAV) simulator. Given a written instruction and five camera views, Skydive chooses a route, identifies the target, requests descent and decides when to stop. The adapter executes each move in AirSim and records the flight for scoring and replay.
-
-[Getting started](docs/getting-started.md) · [Five-map pilot](#five-map-pilot) · [Unseen progress](#unseen-progress) · [How it works](#closed-loop-experiment-design) · [Dataset](#full-evaluation-set)
-
-**Manuscript** · [English PDF](paper/cvpr/AeroDive.pdf) · [中文 PDF](paper/cvpr/AeroDive-zh.pdf) · [LaTeX source](paper/cvpr/AeroDive-CVPR-source.zip) · [Flight scores](paper/cvpr/v311-results.csv)
-
 <p align="center">
   <img src="docs/images/which-palm-tree.webp" width="680" alt="A cat pilot hears “Turn left at the palm tree.” The island is covered in palms. “Which one?”">
 </p>
 
-## Five-map pilot
+## Introduction
 
-**V3.11 succeeded on 3 of 5 fixed episodes.** Each version flew once on the same three seen and two unseen tasks. These episodes were used during development. The results describe those five flights per version and do not estimate performance on the full 3,005-episode validation set.
+AeroDive is a framework for zero-shot UAV vision-language navigation in simulation. It connects PyRUA-Skydive to TravelUAV so you can give a drone a flight instruction in plain language.
 
-| Version | Success (SR) ↑ | Oracle success (OSR) ↑ | SPL ↑ | Navigation error (NE) ↓ | Decisions |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| V3.9 | 2/5 (40%) | 40% | 32.80% | 61.01 m | 339 |
-| V3.10 | 1/5 (20%) | 40% | 14.88% | 72.68 m | 178 |
-| **V3.11** | **3/5 (60%)** | **60%** | **49.37%** | 64.97 m | 165 |
+At each step, Skydive uses the front, left, right, rear and downward camera views to plan the next move, request a descent or stop. AeroDive executes the commands in AirSim and returns updated views and motion feedback to Skydive.
 
-Success requires an explicit stop within 20 m of the object. OSR counts success or a planned waypoint reaching the target region. SPL weights success by path efficiency. NE measures the distance to the reference trajectory endpoint. The distances below are measured to the object itself.
+## Getting started
 
-| Map | Split | Target | V3.11 outcome | Final distance |
-| --- | --- | --- | --- | ---: |
-| ModernCityMap | seen | Green motorcycle | Success | 4.65 m |
-| ModularPark | unseen | Red car | Stopped near a different red car | 237.77 m |
-| NewYorkCity | seen | Warning sign | Lost altitude during cruise and failed to stabilize | 77.14 m |
-| Carla_Town04 | unseen | Purple car | Success | 5.70 m |
-| Carla_Town07 | seen | Blue car | Success | 5.41 m |
-
-All four requested descents reached a stable hover. The ModularPark flight illustrates why hovering safely and identifying the right object need separate checks. Multiple red cars matched the neighborhood description. The final position was 48° off the bearing in the instruction, measured from the launch point.
-
-## Unseen progress
-
-We paused V3.11 after **19 of 1,587** unseen episodes. All 19 were on TropicalIsland, and 14 had appeared in an earlier monocular experiment. Skydive succeeded on **11/19 (57.89%)**, with 68.42% sampled oracle success and 50.21% SPL. These numbers describe the completed island flights only.
-
-Four of the eight failed flights passed within 5 m of the target horizontally without requesting descent. On the same recorded paths, stopping automatically at the first verified hover would also have succeeded 11 times. Skydive declined two out-of-range stops, but neither flight ultimately succeeded.
-
-To reproduce the main tables from the [published flight scores](paper/cvpr/v311-results.csv) with Python 3.10 or later, run the following command offline.
+Use Bash on Linux with Git, Python 3.11 and `venv`. You can prepare the task list without a GPU or a Skydive account.
 
 ```bash
-python -B paper/cvpr/audit_v311.py --csv
+git clone https://github.com/Admire-ljb/AeroDive.git
+cd AeroDive
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+mkdir -p vendor
+git clone --no-checkout https://github.com/buaa-colalab/TravelUAV.git vendor/TravelUAV
+GIT_LFS_SKIP_SMUDGE=1 git -C vendor/TravelUAV checkout --detach \
+  5730117a572cc80c6dc6c47bda0e4a6043e56c9e
+
+git clone --branch Skydive --no-checkout \
+  https://github.com/DAGroup-PKU/PyRUA-Lean.git vendor/PyRUA-Lean
+git -C vendor/PyRUA-Lean checkout --detach \
+  80838c818d8cadf0ca5f4cd409378ab053e77a33
 ```
 
-## Run V3.11
+## Preparation
 
-Follow the [setup guide](docs/getting-started.md) to install the Python dependencies and check out the pinned TravelUAV and PyRUA sources. From the repository root on Linux, run the offline checks and inspect the five selected tasks without starting AirSim or contacting Skydive.
+### 1. Prepare the task list
+
+Run the remaining commands from the AeroDive root. In each new terminal, run `source scripts/env.sh` to load the project environment.
 
 ```bash
 source scripts/env.sh
-python -m unittest discover -s tests
 python scripts/full_eval.py --profile skydive-descent-maps --collect-only
-cat runs/pilot-skydive-depth-v311-maps/manifest.json
 ```
 
-For online flights, prepare the simulator assets and Freefall as described in the guide. You need a Vulkan-capable GPU and an account with Skydive access. The following run sends simulated camera views, instructions and motion feedback to the online service and consumes account quota.
+`--collect-only` builds a manifest from the TravelUAV task lists without starting AirSim or contacting Skydive.
+
+### 2. Build Freefall and prepare AirSim
+
+For simulation, use a Vulkan-capable GPU and a Rust toolchain with 2024 edition support. On Debian or Ubuntu, install the system packages and build Freefall.
 
 ```bash
-codex login status
+sudo apt-get update
+sudo apt-get install -y build-essential curl patch pkg-config cmake clang \
+  libclang-dev nasm libpipewire-0.3-dev libwayland-dev libxkbcommon-dev \
+  libxkbcommon-x11-dev libxcb1-dev libxdo-dev libegl-mesa0 libgl1-mesa-dri \
+  ffmpeg p7zip-full tmux
+bash vendor/PyRUA-Lean/scripts/skydive/build_freefall.sh --fetch
+command -v freefall freefall-rtc ffmpeg 7z
+```
+
+Install TropicalIsland first. It provides the shared engine and a launch script that the other scenes require during setup.
+
+```bash
+python scripts/prepare_island.py map
+```
+
+<details>
+<summary>Optional — run AirSim locally without a Skydive account</summary>
+
+In the first terminal, prepare a sample task and start the island.
+
+```bash
+python scripts/prepare_island.py tasks --count 1
+python scripts/launch.py --scene TropicalIsland --clock 10
+```
+
+Wait for the scene to load. In a second terminal, run the local WebRTC test with a fresh output directory.
+
+```bash
+source scripts/env.sh
+python -m aerodive --policy loopback --profile skydive-descent-maps \
+  --scene TropicalIsland --split seen --out runs/v311-loopback
+```
+
+Look for `TravelUAV + RTC loopback passed`. Stop the simulator with Ctrl+C in the first terminal before continuing.
+
+</details>
+
+### 3. Download the scenes and episode data
+
+The online run requires **Skydive access**. The two scene archives total **about 59 GiB**. Keep at least **60 GiB free after extraction** or the runner will pause.
+
+```bash
+python scripts/prepare_full.py envs
+```
+
+Use the manifest from step 1 to download only the selected episodes.
+
+```bash
+PYTHONPATH="$PWD/scripts:$PYTHONPATH" python - <<'PY'
+from prepare_full import generator, tasks
+from full_eval import ready
+from aerodive.profiles import DESCENT_MAPS, run_folder
+from aerodive.travel import load
+
+merge = generator()
+for row in load(run_folder(DESCENT_MAPS) / "manifest.json"):
+    scene = row["scene"]
+    if tasks(scene, [row], merge, workers=4) or not ready(row):
+        raise SystemExit(f"Missing data or environment for {scene}")
+    print(scene, "ready")
+PY
+```
+
+The script prints `ready` for each prepared scene. You can find the scenes in `envs/` and the episode data in `data/<scene>/<id>/`.
+
+## Usage
+
+### Run AeroDive with Skydive
+
+Install the Codex CLI with `npm install -g @openai/codex` if needed. Sign in with your Skydive-enabled ChatGPT account.
+
+```bash
+source scripts/env.sh
+codex login status || codex login
+```
+
+The runner starts AirSim and sends camera views, instructions and motion feedback to Skydive. The reference path and target coordinates stay local. **Online flights consume account quota.**
+
+```bash
 python -u scripts/full_eval.py --profile skydive-descent-maps
-python scripts/status.py --profile skydive-descent-maps --check
 ```
 
-Keep the explicit `--profile` argument. It selects [five fixed tasks](aerodive/profiles.py), allows up to 200 decisions per episode and resumes from recorded results. Omitting it selects the full baseline evaluation. Logs and predictions go to `runs/pilot-skydive-depth-v311-maps/`. The repository includes [replay](scripts/flight_review.py) and [diagnostic](scripts/audit_v39.py) tools. Generate the flight archives locally to compare versions.
+Keep the `--profile` flag to run only the selected tasks. Without it, the runner defaults to the full dataset. To resume after an interruption, rerun the same command. The runner skips completed episodes.
 
-## Closed-loop experiment design
+### Monitor a run
 
-```mermaid
-flowchart LR
-    T["Instruction"] --> M["Skydive"]
-    S["TravelUAV / AirSim"] -->|Five RGB views| V["PyRUA WebRTC"]
-    V -->|15 Hz mosaic| M
-    M -->|Trajectory, descent or stop| A["AeroDive adapter"]
-    A -->|Motion commands| S
-    S -->|Pose and motion history| M
-    S -->|Local depth and contact| A
-    S -->|Trajectory and stop reason| E["Evaluation"]
+Check progress from a second terminal.
+
+```bash
+source scripts/env.sh
+python scripts/status.py --profile skydive-descent-maps
 ```
 
-1. **Observe.** AirSim pauses while Skydive considers the latest front, left, right, rear and downward views. V3.10 and V3.11 convert the raw BGR images to RGB once before streaming. The model receives launch-relative state history. The reference path and exact target coordinates stay out of the policy input.
-2. **Navigate.** Skydive selects the route and cruise height. The [altitude controller](aerodive/altitude.py) tracks that height relative to launch on level moves. The adapter checks local clearance and monitors flight stability. V3.11 asks the model to check a candidate's placement, orientation and relationship to landmarks when several objects share a color.
-3. **Descend and stop.** On request, the [descent controller](aerodive/depth_landing.py) targets a hover 4 m above the surface. V3.11 [measures progress](aerodive/descent_progress.py) using simulator time. Less than 10 cm of downward progress in two simulated seconds counts as a stall. Contact ends the maneuver immediately. After a verified hover, Skydive checks the close-up views and decides whether to stop.
-
-The five-map pilot uses no task-specific training, external object detector or ground-truth navigation hints. The separate assisted `travel-mllm` profile uses different inputs and models.
-
-## Full evaluation set
-
-TravelUAV's validation indexes cover **3,005 episodes across 12 maps**. Some maps appear in both splits. The [manifest builder](scripts/prepare_full.py) checks the episode IDs and split membership.
-
-| Validation split | Maps | Frame entries | Episodes |
-| --- | ---: | ---: | ---: |
-| `seen` | 11 | 75,374 | 1,418 |
-| `unseen` | 9 | 89,222 | 1,587 |
-| **Total** | **12** | **164,596** | **3,005** |
-
-<p align="center">
-  <img src="docs/images/works-on-my-island.webp" width="420" alt="A smug cat pilot with a laptop on a tiny tropical island says “It works on my island.”">
-</p>
+AeroDive stores the task list in `manifest.json` and the current run state in `progress.json` under `runs/pilot-skydive-depth-v311-maps/`. AirSim writes its logs to `logs/`.
